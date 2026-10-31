@@ -21,7 +21,7 @@ database_name="database_name"
 ## Initial setup
 
 ```sh
-# Update packages
+# Update package lists, upgrade installed packages, remove unused packages, and clean cache
 sudo apt update && sudo apt full-upgrade -y && sudo apt autoremove -y && sudo apt clean
 ```
 
@@ -551,9 +551,9 @@ sudo wtmpdb last | grep root
 
 ##### Grafana
 
-Email alerts for any `root` or `$admin_user` login attempt (successful or failed) on the server via SSH, Virtualmin web panel, or server VNC console. Logs are stored externally in Grafana Cloud's free tier, ensuring they remain accessible even if the server is compromised and local logs are deleted.
+Email alerts for any SSH login (successful or failed, any user) and any successful Virtualmin/Webmin or server VNC console login. Failed Webmin logins are handled by Fail2Ban (`webmin-auth`), because Webmin's PAM `authentication failure` line also fires on every Webmin startup (reboots, restarts) and caused false alarms. Logs are stored externally in Grafana Cloud's free tier, ensuring they remain accessible even if the server is compromised and local logs are deleted.
 
-`Grafana` → `Alerts & IRM` → `Alerting` → `Manage contact points` → `Create contact point`:
+`Grafana` → `Alerts & IRM` → `Alerting` → `Notification configuration` → `New contact point`:
 
 - `Name`: `Email Notifications`.
 - `Integration`: `Email`.
@@ -573,8 +573,9 @@ Define query and alert condition:
 sum by (instance, job, log_line) (
   count_over_time(
     {job="ssh_auth"}
-    |~ "(?i)(sshd.*(accepted|failed).*for (root|$admin_user)|pam_unix\\((webmin|login):session\\).*session opened for user (root|$admin_user)|pam_unix\\(webmin:auth\\).*authentication failure.*user.*(root|$admin_user))"
+    |~ "(?i)(sshd.*(accepted|failed).* for |pam_unix\\((webmin|login):session\\).*session opened for user )"
     !~ "(?i)(sudo:session|systemd-user:session)"
+    !~ "Accepted publickey for systemuser_homeassistant from "
     | label_format log_line="{{ __line__ }}"
     [5m]
   )
@@ -612,7 +613,7 @@ Configure notification message:
 # sudo apt install -y firewalld
 
 # Remove SSH service
-# sudo firewall-cmd --zone=public --remove-service=ssh --permanent # Only run these after confirming Cloudflare Zero Trust tunnel works
+# sudo firewall-cmd --zone=public --remove-service=ssh --permanent && sudo firewall-cmd --reload # Only run these after confirming Cloudflare Zero Trust tunnel works
 
 # Remove Webmin port
 # sudo firewall-cmd --zone=public --remove-port=10000/tcp --permanent # Only run these after confirming Cloudflare Zero Trust tunnel works
@@ -705,7 +706,7 @@ Docker-published ports can bypass the intended firewalld zone policy. Review eve
 
 ```sh
 sudo ss -lntup
-sudo docker ps --format 'table {{.Names}}\t{{.Ports}}'
+sudo docker ps --format 'table {{.Names}}    {{.Ports}}'
 ```
 
 Now "Create Virtual Server".
@@ -1076,11 +1077,30 @@ sudo nano /etc/nginx/snippets/security-headers.conf
 ```
 
 ```nginx
-add_header Strict-Transport-Security "max-age=15552000; includeSubDomains; preload" always;
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 add_header X-Frame-Options "SAMEORIGIN" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-add_header Permissions-Policy "geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),magnetometer=(),gyroscope=(),fullscreen=(self)" always;
+add_header Permissions-Policy "geolocation=(),midi=(),sync-xhr=(),microphone=(),camera=(),magnetometer=(),gyroscope=(),fullscreen=(self \"https://www.youtube-nocookie.com\" \"https://www.youtube.com\")" always;
+```
+
+##### /etc/nginx/snippets/content-security-policy.conf
+
+```sh
+sudo mkdir -p /etc/nginx/snippets
+sudo nano /etc/nginx/snippets/content-security-policy.conf
+```
+
+```nginx
+set $content_security_policy "default-src 'self'; ";
+set $content_security_policy "${content_security_policy}connect-src 'self' https://*.cloudflareinsights.com https://api.wordpress.org https://*.googleusercontent.com https://pagead2.googlesyndication.com https://*.google.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.doubleclick.net https://www.googleadservices.com https://*.googleapis.com https://*.paypal.com https://*.stripe.com https://*.mercadopago.com https://*.mercadolibre.com https://*.pagseguro.com https://*.pagseguro.com.br https://*.pagseguro.uol.com.br https://brasilapi.com.br https://viacep.com.br; ";
+set $content_security_policy "${content_security_policy}font-src 'self' data: https://fonts.gstatic.com; ";
+set $content_security_policy "${content_security_policy}worker-src 'self' blob:; ";
+set $content_security_policy "${content_security_policy}frame-src 'self' https://woocommerceenvios.com https://*.woocommerceenvios.com https://www.google.com https://www.googletagmanager.com https://*.doubleclick.net https://recaptcha.google.com https://www.youtube-nocookie.com https://*.paypal.com https://*.stripe.com https://*.pagbank.com.br https://*.pagseguro.uol.com.br; ";
+set $content_security_policy "${content_security_policy}img-src 'self' data: https:; ";
+set $content_security_policy "${content_security_policy}script-src 'self' 'unsafe-inline' 'unsafe-eval' https://applepay.cdn-apple.com https://*.cloudflare.com https://*.cloudflareinsights.com https://static.cloudflareinsights.com https://www.google.com https://www.googletagmanager.com https://www.google-analytics.com https://www.gstatic.com https://*.doubleclick.net https://pay.google.com https://www.youtube.com https://www.youtube-nocookie.com https://*.paypal.com https://www.paypalobjects.com https://*.mercadopago.com https://http2.mlstatic.com https://www.googleadservices.com https://pagead2.googlesyndication.com https://*.pagseguro.com https://*.pagseguro.com.br https://*.stripe.com https://*.googleapis.com; ";
+set $content_security_policy "${content_security_policy}style-src 'self' 'unsafe-inline' https://*.googleapis.com https://www.gstatic.com https://http2.mlstatic.com;";
+add_header Content-Security-Policy $content_security_policy always;
 ```
 
 ##### /etc/nginx/sites-available/domain.com.conf
@@ -1098,7 +1118,6 @@ server {
     listen [1000:0000:0000:0000:0000:0000:0000:0000]:443 ssl;
     ssl_certificate /etc/ssl/virtualmin/100000000000000/ssl.combined;
     ssl_certificate_key /etc/ssl/virtualmin/100000000000000/ssl.key;
-    set $content_security_policy "default-src 'self'; connect-src 'self' https://*.cloudflareinsights.com https://api.wordpress.org https://*.googleusercontent.com https://pagead2.googlesyndication.com https://*.google.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.doubleclick.net https://www.googleadservices.com https://*.googleapis.com https://*.paypal.com https://*.stripe.com https://*.mercadopago.com https://*.mercadolibre.com https://*.pagseguro.com https://*.pagseguro.com.br https://*.pagseguro.uol.com.br https://brasilapi.com.br https://viacep.com.br; font-src 'self' data: https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://www.google.com https://www.googletagmanager.com https://*.doubleclick.net https://recaptcha.google.com https://www.youtube-nocookie.com https://*.paypal.com https://*.stripe.com https://*.pagbank.com.br https://*.pagseguro.uol.com.br; img-src 'self' data: https://ps.w.org https://s.w.org https://*.paypal.com https://www.paypalobjects.com https://www.google.com https://www.google.de https://www.google-analytics.com https://www.googletagmanager.com https://*.doubleclick.net https://pagead2.googlesyndication.com https://*.stripe.com https://*.mercadopago.com https://*.mercadolibre.com https://http2.mlstatic.com https://*.pagseguro.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://applepay.cdn-apple.com https://*.cloudflare.com https://*.cloudflareinsights.com https://www.google.com https://www.googletagmanager.com https://www.google-analytics.com https://www.gstatic.com https://*.doubleclick.net https://pay.google.com https://www.youtube.com https://www.youtube-nocookie.com https://*.paypal.com https://www.paypalobjects.com https://*.mercadopago.com https://http2.mlstatic.com https://www.googleadservices.com https://pagead2.googlesyndication.com https://*.pagseguro.com https://*.pagseguro.com.br https://*.stripe.com https://*.googleapis.com; script-src-elem 'self' 'unsafe-inline' https://applepay.cdn-apple.com https://*.cloudflare.com https://*.cloudflareinsights.com https://www.google.com https://www.googletagmanager.com https://www.google-analytics.com https://www.gstatic.com https://*.doubleclick.net https://pay.google.com https://www.youtube.com https://www.youtube-nocookie.com https://*.paypal.com https://www.paypalobjects.com https://*.mercadopago.com https://http2.mlstatic.com https://*.pagseguro.com https://www.googleadservices.com https://pagead2.googlesyndication.com https://*.stripe.com https://*.googleapis.com https://*.pagseguro.com.br; style-src 'self' 'unsafe-inline' https://*.googleapis.com https://www.gstatic.com https://http2.mlstatic.com;";
     # Important: Before saving, scroll down to the `location ~ "\.php(/|$)" {` block and replace `fastcgi_pass unix:/run/php/${php_socket_id}.sock;` with the literal socket path for this domain
 
 
@@ -1116,7 +1135,9 @@ server {
 
     # Security Headers
     include /etc/nginx/snippets/security-headers.conf;
-    add_header Content-Security-Policy $content_security_policy always;
+
+    # Content Security Policy
+    include /etc/nginx/snippets/content-security-policy.conf;
 
 
     # Rewrites and Redirects
@@ -1158,7 +1179,6 @@ server {
         allow all;
         auth_basic off;
         default_type "text/plain";
-        add_header Content-Type text/plain;
         try_files $uri =404;
     }
 
@@ -1179,7 +1199,6 @@ server {
         if_modified_since exact;
         expires 1y;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Content-Security-Policy $content_security_policy always;
         add_header Cache-Control "public, immutable";
     }
 
@@ -1188,14 +1207,12 @@ server {
         if_modified_since exact;
         expires 30d;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Content-Security-Policy $content_security_policy always;
         add_header Cache-Control "public";
     }
 
     location ~* \.(csv|json|rss|txt|xls|xlsx|xml)$ {
         expires 5m;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Content-Security-Policy $content_security_policy always;
         add_header Cache-Control "public";
     }
 
@@ -1250,7 +1267,7 @@ server {
         fastcgi_no_cache $skip_cache;
 
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Content-Security-Policy $content_security_policy always;
+        include /etc/nginx/snippets/content-security-policy.conf;
         add_header X-Nginx-Cache-Status $upstream_cache_status always;
     }
 
@@ -1264,8 +1281,7 @@ server {
         try_files $uri.avif $uri =404;
 
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Content-Security-Policy $content_security_policy always;
-        add_header Cache-Control "public, no-transform, immutable";
+        add_header Cache-Control "public, immutable";
     }
 
     # Error Handling
@@ -1280,7 +1296,7 @@ server {
     location / {
         try_files $uri $uri/ /index.php?$args;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Content-Security-Policy $content_security_policy always;
+        include /etc/nginx/snippets/content-security-policy.conf;
     }
 
 }
@@ -1320,17 +1336,18 @@ server {
 
     # Security Headers
     include /etc/nginx/snippets/security-headers.conf;
-    add_header Content-Security-Policy "default-src 'self'" always;
 
+    # Content Security Policy
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
 
     # Rewrites and Redirects
 
     ## Admin & Webmail redirects
-    if ($host = webmail.${domain}) {
-        rewrite "^/(.*)$" "https://${domain}:20000/$1" redirect;
+    if ($host = webmail.${subdomain}.${domain}) {
+        rewrite "^/(.*)$" "https://${subdomain}.${domain}:20000/$1" redirect;
     }
-    if ($host = admin.${domain}) {
-        rewrite "^/(.*)$" "https://${domain}:10000/$1" redirect;
+    if ($host = admin.${subdomain}.${domain}) {
+        rewrite "^/(.*)$" "https://${subdomain}.${domain}:10000/$1" redirect;
     }
 
     ## AWStats CGI rewrite
@@ -1358,20 +1375,18 @@ server {
         allow all;
         auth_basic off;
         default_type "text/plain";
-        add_header Content-Type text/plain;
         try_files $uri =404;
     }
 
     location ^~ /.well-known/ {
-        try_files $uri /;
+        try_files $uri =404;
     }
 
     ## Main application entry point
     location / {
-        try_files $uri $uri/ /index.php?$args;
         include /etc/nginx/snippets/security-headers.conf;
-        # add_header Content-Security-Policy $content_security_policy always;
-        add_header Content-Security-Policy "default-src 'self'" always;
+        add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+        return 301 https://website.com/path;
     }
 
 }
@@ -1585,7 +1600,7 @@ php_admin_value[opcache.validate_timestamps] = 0
 sudo systemctl restart php*-fpm
 ```
 
-#### OPcache
+#### PHP Configuration
 
 `Webmin` → `Tools` → `PHP Configuration` → `Module config` (⚙) → `Configurable options`:
 
@@ -1598,6 +1613,9 @@ sudo systemctl restart php*-fpm
 Select `/etc/php/*/fpm/php.ini` → `Edit Manually`:
 
 ```txt
+[PHP]
+fatal_error_backtraces = 0
+
 [opcache]
 opcache.enable=1
 opcache.enable_cli=0
@@ -1612,6 +1630,10 @@ opcache.jit=off ; SIGSEGV (Signal 11) during loops/updates, see: https://github.
 opcache.jit_buffer_size=0
 opcache.save_comments=1
 opcache.huge_code_pages=0
+
+[Session]
+session.upload_progress.enabled = Off
+session.use_strict_mode = 1
 ```
 
 ```sh
