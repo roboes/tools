@@ -51,14 +51,17 @@ function slug_rename($string, $date_rearrange = false)
 
 
 // Requires slug_rename()
-function woocommerce_product_sku_update_given_attribute_names()
+function woocommerce_product_sku_update_given_attribute_names($product_ids = [])
 {
     // Settings
     $settings_excluded_product_ids = [];
     $settings_excluded_variation_ids = [44043, 44044];
 
-    // Query to get all products in "Trainings" category
-    $args = ['post_type' => 'product', 'posts_per_page' => -1, 'post_status' => ['publish', 'private'], 'tax_query' => [['taxonomy' => 'product_cat', 'field' => 'slug', 'terms' => ['trainings-en']]]];
+    // Query to get all products in "Trainings" category (or only the given product IDs)
+    $args = ['post_type' => 'product', 'posts_per_page' => -1, 'post_status' => ['publish', 'private'], 'tax_query' => [['taxonomy' => 'product_cat', 'field' => 'slug', 'terms' => ['trainings-en', 'trainings-de']]]];
+    if (!empty($product_ids)) {
+        $args['post__in'] = (array) $product_ids;
+    }
     $products = get_posts($args);
 
     foreach ($products as $product_post) {

@@ -46,11 +46,10 @@ docker builder prune -f
 
 ## --- Manual opt-in only below this line ---
 
-## All unused images, not just dangling (-a) - removes tagged images not used by a running container,
-## including old zeiterfassung:*-arm64 version tags you may still want. Review `docker images` first.
+## All unused images, not just dangling (-a) - removes tagged images not used by a running container, including old zeiterfassung:*-arm64 version tags you may still want. Review `docker images` first
 # docker image prune -a -f
 
-## Volumes not attached to any container - DATA LOSS risk for stopped DB containers.
-## Run `docker volume ls` and `docker ps -a` first to confirm nothing needed is stopped-but-kept.
+## Volumes not attached to any container - DATA LOSS risk for stopped DB containers
+## Run `docker volume ls` and `docker ps -a` first to confirm nothing needed is stopped-but-kept
 # docker volume prune -f
 ```

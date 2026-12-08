@@ -1,0 +1,64 @@
+alias: LG W4WR70E6YB Washer notifications
+description: Live Activity countdown, finished and error alerts, sent to all phones registered with the Companion app
+variables:
+  washer_name: >
+    {{ device_attr('sensor.bathroom_2_washer_remaining_time', 'name_by_user')
+       or device_attr('sensor.bathroom_2_washer_remaining_time', 'name')
+       or 'Washing machine' }}
+  only_home: false # Set to true to notify only phones of people who are home
+  phones: >
+    {%- set people = (states.person | selectattr('state', 'eq', 'home') | list)
+                     if only_home else (states.person | list) -%}
+    {{ people
+       | map(attribute='attributes.device_trackers')
+       | select('defined')
+       | sum(start=[])
+       | select('in', integration_entities('mobile_app'))
+       | map('device_id')
+       | reject('none')
+       | map('device_attr', 'name')
+       | map('slugify')
+       | map('regex_replace', '^', 'mobile_app_')
+       | unique
+       | list }}
+triggers:
+  - trigger: state
+    entity_id: sensor.bathroom_2_washer_remaining_time
+    id: countdown
+  - trigger: state
+    entity_id: event.bathroom_2_washer_notification
+    id: finished
+  - trigger: state
+    entity_id: event.bathroom_2_washer_error
+    id: error
+conditions:
+  - condition: template
+    value_template: >
+      {% if trigger.id == 'countdown' %}
+        {% set new = as_timestamp(trigger.to_state.state, none) %}
+        {% set old = as_timestamp(trigger.from_state.state, none) if trigger.from_state else none %}
+        {{ new is not none and new > now().timestamp()
+           and (old is none or (new - old) | abs > 60) }}
+      {% else %}
+        {{ trigger.from_state is not none
+           and trigger.from_state.state != 'unavailable'
+           and trigger.to_state.state != 'unavailable'
+           and (trigger.id != 'finished'
+                or trigger.to_state.attributes.event_type == 'washing_is_complete') }}
+      {% endif %}
+actions:
+  - repeat:
+      for_each: '{{ phones }}'
+      sequence:
+        - action: 'notify.{{ repeat.item }}'
+          continue_on_error: true
+          data:
+            title: "{{ washer_name }}{{ ' - error' if trigger.id == 'error' else '' }}"
+            message: >
+              {% if trigger.id == 'finished' %}Your laundry is done. {% elif trigger.id == 'error' %}Error: {{ trigger.to_state.attributes.get('event_type', 'unknown') | replace('_', ' ') }} {% else %}Time remaining{% endif %}
+            data:
+              tag: washer
+              live_update: true
+              chronometer: "{{ trigger.id == 'countdown' }}"
+              when: "{{ as_timestamp(states('sensor.bathroom_2_washer_remaining_time'), 0) | int }}"
+mode: queued

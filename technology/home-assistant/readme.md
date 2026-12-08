@@ -567,3 +567,7 @@ docker compose up -d --remove-orphans
 # Clean up old images
 docker image prune -f
 ```
+
+## Blueprints
+
+- [IKEA BILRESA Remote Control](https://community.home-assistant.io/t/ikea-bilresa-scroll-wheel-blueprint-matter-the-original/965365)
