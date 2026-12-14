@@ -1,6 +1,6 @@
 <?php
 // WooCommerce - Gift Card Redemption
-// Last update: 2026-07-13
+// Last update: 2026-12-14
 
 
 // Add this line to wp-config.php file
@@ -81,7 +81,9 @@ if (function_exists('WC')) {
     {
         $name = preg_replace('/Kaffeetraining /', '', $name);
         $name = preg_replace('/Coffee Training /', '', (string) $name);
-        return  preg_replace('/Homebarista/', 'Home Barista', (string) $name);
+        $name = preg_replace('/Homebarista/', 'Home Barista', (string) $name);
+        $name = preg_replace('/Show-Rösten/', 'Show Roasting', (string) $name);
+        return  preg_replace('/Sensorik-Kurs/', 'Sensory Skills', (string) $name);
     }
 
     function normalize_portafilter(string $value): string
@@ -393,7 +395,7 @@ if (function_exists('WC')) {
         }
 
         // Settings
-        $product_ids = [22204, 31437, 17739, 31438];
+        $product_ids = [22204, 31437, 17739, 31438, 47630, 47633];
         $product_variation_ids_exception = [44043, 44044];
 
         // Get the order object
@@ -427,7 +429,7 @@ if (function_exists('WC')) {
                 continue; // Skip this product if it's not in the specified list
             }
 
-            $product_name = $product->get_name();
+            $product_name = wc_get_product($product_id)?->get_name() ?? $product->get_name();
             $product_quantity = (int) $item->get_quantity();
 
             // Initialize variables for variation attributes
@@ -469,7 +471,7 @@ if (function_exists('WC')) {
 
             // Send training confirmation per email
             if (!$send_training_confirmation_email_skip) {
-                send_training_confirmation_email(product_id: $product_id, customer_email: $customer_email, customer_name: $customer_name, product_variation_own_portafilter_machine: $product_variation_own_portafilter_machine, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, product_quantity: $product_quantity, language: $browsing_language);
+                send_training_confirmation_email(product_id: $product_id, customer_email: $customer_email, customer_name: $customer_name, product_variation_own_portafilter_machine: $product_variation_own_portafilter_machine, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, product_quantity: $product_quantity, language: pll_get_post_language($product_id, 'slug') ?: 'en');
             }
 
             // Prepare data for Google Sheets (normalise to English)
@@ -668,7 +670,7 @@ if (function_exists('WC')) {
         global $wpdb;
 
         // Settings
-        $product_ids = [22204, 31437, 17739, 31438];
+        $product_ids = [22204, 31437, 17739, 31438, 47630, 47633];
         $product_variation_ids_exception = [44043, 44044];
 
         // Get all existing order numbers from Google Sheets in one call

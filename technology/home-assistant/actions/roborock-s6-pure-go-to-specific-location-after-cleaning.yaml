@@ -1,3 +1,8 @@
+# Settings → Tools → Actions → Run:
+# action: roborock.get_vacuum_current_position
+# target:
+#   entity_id: vacuum.s6_pure
+
 alias: Roborock S6 Pure - Go to Specific Location After Cleaning
 description: Intercepts the Roborock S6 Pure when transitioning from a cleaning state to returning home, redirecting it to a specific location instead of the dock. Ignored if it is manually sent home.
 trigger:
@@ -26,5 +31,5 @@ action:
       entity_id: vacuum.s6_pure
     data:
       command: app_goto_target
-      params: [22200, 22800]
+      params: [27072, 21824]
 mode: single

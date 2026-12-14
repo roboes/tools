@@ -26,6 +26,10 @@ triggers:
     entity_id: sensor.bathroom_2_washer_remaining_time
     id: countdown
   - trigger: state
+    entity_id: sensor.bathroom_2_washer_current_status
+    to: running
+    id: countdown
+  - trigger: state
     entity_id: event.bathroom_2_washer_notification
     id: finished
   - trigger: state
@@ -35,9 +39,10 @@ conditions:
   - condition: template
     value_template: >
       {% if trigger.id == 'countdown' %}
-        {% set new = as_timestamp(trigger.to_state.state, none) %}
+        {% set new = as_timestamp(states('sensor.bathroom_2_washer_remaining_time'), none) %}
         {% set old = as_timestamp(trigger.from_state.state, none) if trigger.from_state else none %}
-        {{ new is not none and new > now().timestamp()
+        {{ is_state('sensor.bathroom_2_washer_current_status', 'running')
+           and new is not none and new > now().timestamp()
            and (old is none or (new - old) | abs > 60) }}
       {% else %}
         {{ trigger.from_state is not none

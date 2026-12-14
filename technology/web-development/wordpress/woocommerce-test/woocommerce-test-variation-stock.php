@@ -1,7 +1,7 @@
 <?php
 
 // WooCommerce - Variations Stock
-// Last update: 2025-07-04
+// Last update: 2026-12-14
 
 function get_all_variation_stock($product_ids)
 {
@@ -56,7 +56,7 @@ function get_all_variation_stock($product_ids)
 }
 
 
-$variation_stock = get_all_variation_stock(product_ids: [22204, 31437]);
+$variation_stock = get_all_variation_stock(product_ids: [22204, 31437, 47630]);
 
 // Output the variation stock data
 echo '<pre>';
