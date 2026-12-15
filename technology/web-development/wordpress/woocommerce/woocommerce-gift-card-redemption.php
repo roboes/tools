@@ -83,7 +83,7 @@ if (function_exists('WC')) {
         $name = preg_replace('/Coffee Training /', '', (string) $name);
         $name = preg_replace('/Homebarista/', 'Home Barista', (string) $name);
         $name = preg_replace('/Show-Rösten/', 'Show Roasting', (string) $name);
-        return  preg_replace('/Sensorik-Kurs/', 'Sensory Skills', (string) $name);
+        return  preg_replace('/Sensorik-Basics/', 'Sensory Basics', (string) $name);
     }
 
     function normalize_portafilter(string $value): string

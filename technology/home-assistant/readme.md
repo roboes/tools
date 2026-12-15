@@ -1,7 +1,7 @@
 # Home Assistant
 
 > [!NOTE]  
-> Last update: 2026-09-13
+> Last update: 2026-12-14
 
 ## Installation
 
@@ -235,18 +235,18 @@ ffmpeg:
   hwaccel_args: preset-rpi-64-h264
 
 detect:
-  enabled: false
+  enabled: true
   width: 640
   height: 360
-  fps: 1
+  fps: 3
 
 objects:
   track:
     - person
-    # - bird
-    # - cat
-    # - dog
-    # - bicycle
+    - bird
+    - cat
+    - dog
+    - bicycle
     # - car
     # - motorcycle
   filters:
@@ -257,6 +257,11 @@ objects:
       min_score: 0.5
     bird:
       min_score: 0.5
+
+review:
+  alerts:
+    labels:
+      - person
 
 record:
   enabled: true
@@ -328,6 +333,9 @@ cameras:
           roles:
             - detect
 
+auth:
+  reset_admin_password: true
+
 EOF
 fi
 ```
@@ -353,7 +361,7 @@ cat <<EOF > /home/${settings_pi_system_user}/homeassistant/homeassistant-backup.
 
 # Settings
 SETTINGS_SSH_KEY="/home/${settings_pi_system_user}/.ssh/id_backup"
-SETTINGS_SSH_COMMAND="ssh -i \${SETTINGS_SSH_KEY} -o StrictHostKeyChecking=no"
+SETTINGS_SSH_COMMAND="ssh -i \${SETTINGS_SSH_KEY} -o StrictHostKeyChecking=accept-new"
 SETTINGS_REMOTE="${settings_vps_user}@${settings_vps_ip}"
 SETTINGS_BASE_DESTINY="${settings_vps_backup_path}"
 
@@ -374,7 +382,7 @@ for pair in "\${SYNC_PAIRS[@]}"; do
   \${SETTINGS_SSH_COMMAND} \${SETTINGS_REMOTE} "mkdir -p \${SETTINGS_BASE_DESTINY}/\${DESTINY_FOLDER}"
 
   # Run rsync
-  rsync -az --partial --delete -e "\${SETTINGS_SSH_COMMAND}" \
+  rsync -az --partial -e "\${SETTINGS_SSH_COMMAND}" \
     --filter="- *.tmp" \
     "\${SOURCE}" \
     "\${SETTINGS_REMOTE}:\${SETTINGS_BASE_DESTINY}/\${DESTINY_FOLDER}/"
@@ -458,6 +466,28 @@ sudo systemctl restart ssh
 
 - [Tapo: Cameras Control](https://github.com/jurajnyiri/homeassistant-tapo-control).
 - [Frigate](https://github.com/blakeblackshear/frigate-hass-integration).
+
+## Firewall
+
+```sh
+# Install and enable firewalld on the Raspberry Pi
+sudo apt update && sudo apt install -y firewalld
+sudo systemctl enable --now firewalld
+
+# Drop unsolicited incoming traffic by default (established/outbound traffic remains allowed)
+sudo firewall-cmd --permanent --set-target=DROP
+
+# Allow SSH and Home Assistant from the local LAN
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.178.0/24" port protocol="tcp" port="22" accept'
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.178.0/24" port protocol="tcp" port="8123" accept'
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.178.0/24" port protocol="tcp" port="8971" accept'
+
+# Allow Home Assistant from WireGuard (for VPS Nginx reverse proxy)
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.6.0.0/24" port protocol="tcp" port="8123" accept'
+
+# Apply rules permanently
+sudo firewall-cmd --reload
+```
 
 ## Home Assistant remote access
 

@@ -1,7 +1,7 @@
 # Urlaubsverwaltung + Zeiterfassung + Keycloak
 
 > [!NOTE]  
-> Last update: 2026-11-21
+> Last update: 2026-12-15
 
 ---
 
@@ -47,8 +47,7 @@ subdomain="hr"
 system_user="website"
 server_ip="100.00.000.01"
 
-zeiterfassung_version="3.8.0"
-keycloak_version="26.8.2"
+zeiterfassung_version="3.9.0"
 
 keycloak_http_port=8090
 keycloak_db_name="${system_user}_keycloak"
@@ -103,7 +102,6 @@ echo "subdomain:                     ${subdomain}"
 echo "system_user:                   ${system_user}"
 echo "---"
 echo "zeiterfassung_version:         ${zeiterfassung_version}"
-echo "keycloak_version:              ${keycloak_version}"
 echo "---"
 echo "keycloak_http_port:            ${keycloak_http_port}"
 echo "keycloak_db_name:              ${keycloak_db_name}"
@@ -570,7 +568,7 @@ services:
 
   keycloak:
     container_name: "keycloak_server_${system_user}"
-    image: quay.io/keycloak/keycloak:\${KEYCLOAK_VERSION}
+    image: quay.io/keycloak/keycloak:latest
     # start-dev: TLS is terminated by NGINX, so Keycloak runs plain HTTP internally.
     # --import-realm: auto-imports the realm JSON on first boot.
     command: ["start-dev", "--import-realm"]
@@ -620,7 +618,6 @@ EOF
 
 ```sh
 cat <<EOF > "${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.keycloak"
-KEYCLOAK_VERSION=${keycloak_version}
 KEYCLOAK_HTTP_PORT=${keycloak_http_port}
 KEYCLOAK_DOMAIN=${subdomain}.${domain}
 
@@ -647,7 +644,7 @@ chmod 600 "${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.keycloak"
 mkdir -p "${domain_root_path}/domains/${subdomain}.${domain}/hr/keycloak/"{postgres,import,themes}
 
 cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
-docker compose -f docker-compose.keycloak.yml --env-file .env.keycloak up -d
+docker compose -f docker-compose.keycloak.yml --env-file .env.keycloak up -d --pull always
 
 # Watch for successful startup
 docker logs keycloak_server_${system_user} -f | grep -i "started\|error"
@@ -1096,7 +1093,7 @@ chmod 600 "${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.urlaubsver
 mkdir -p "${domain_root_path}/domains/${subdomain}.${domain}/hr/urlaubsverwaltung/postgres"
 
 cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
-docker compose -f docker-compose.urlaubsverwaltung.yml --env-file .env.urlaubsverwaltung up -d --force-recreate
+docker compose -f docker-compose.urlaubsverwaltung.yml --env-file .env.urlaubsverwaltung up -d --pull always
 
 # Watch for successful startup ("Started UrlaubsverwaltungApplication")
 docker logs urlaubsverwaltung_${system_user} -f | grep -i "started\|error\|oauth"
