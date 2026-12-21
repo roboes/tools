@@ -1,7 +1,7 @@
 # Home Assistant
 
 > [!NOTE]  
-> Last update: 2026-12-14
+> Last update: 2026-12-20
 
 ## Installation
 
@@ -485,9 +485,24 @@ sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address
 # Allow Home Assistant from WireGuard (for VPS Nginx reverse proxy)
 sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.6.0.0/24" port protocol="tcp" port="8123" accept'
 
+# Matter: mDNS discovery (UDP 5353, IPv4 + IPv6)
+sudo firewall-cmd --permanent --add-service=mdns
+
+# Matter: IPv6 neighbor discovery and router advertisements
+sudo firewall-cmd --permanent --add-protocol=ipv6-icmp
+
+# Matter: UDP traffic from the local LAN (IPv4)
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.178.0/24" protocol value="udp" accept'
+
+# Matter: UDP traffic from the local LAN (IPv6: link-local and ULA)
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv6" source address="fe80::/10" protocol value="udp" accept'
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv6" source address="fd00::/8" protocol value="udp" accept'
+
 # Apply rules permanently
 sudo firewall-cmd --reload
 ```
+
+> [!NOTE] The default `DROP` target blocks mDNS, ICMPv6 and Matter UDP traffic, so the Matter rules above are required for Matter devices to stay online.
 
 ## Home Assistant remote access
 
