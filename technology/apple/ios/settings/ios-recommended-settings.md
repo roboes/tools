@@ -43,7 +43,7 @@ Settings → General → Background App Refresh → Turn off apps which do not n
 
 Settings → General → Keyboard →
 
-- Keyboards → Add New Keyboard… → "Portuguese (Brazil)", "German (Germany)", "English (US)", "Emoji".
+- Keyboards → Add New Keyboard... → "Portuguese (Brazil)", "German (Germany)", "English (US)", "Emoji".
 - Emoji → Disable "Stickers".
 
 <br>
