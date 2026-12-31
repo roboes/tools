@@ -1,7 +1,7 @@
 # Debian Settings
 
 > [!NOTE]  
-> Last update: 2026-05-22
+> Last update: 2026-12-10
 
 ## Keyboard - US International
 
@@ -53,6 +53,28 @@ nano ~/.bashrc
 
 # Add or update the following line
 # export LANG=en_US.UTF-8
+```
+
+## Sleep (Deep Suspend)
+
+Use S3 deep sleep instead of the default s2idle, which drains more battery while suspended:
+
+```sh
+# Check available modes (active one is in brackets)
+cat /sys/power/mem_sleep
+
+# Test it for the current boot
+echo deep | sudo tee /sys/power/mem_sleep
+systemctl suspend
+
+# Make it permanent: add mem_sleep_default=deep to the kernel command line
+sudo nano /etc/default/grub
+# GRUB_CMDLINE_LINUX_DEFAULT="quiet mem_sleep_default=deep"
+sudo update-grub
+sudo reboot
+
+# Verify after reboot (should show: s2idle [deep])
+cat /sys/power/mem_sleep
 ```
 
 ## KDE Plasma

@@ -1,0 +1,65 @@
+alias: Mi TV 4S and Yamaha YSP-1600 sync
+description: >
+  Mi TV 4S on -> Yamaha YSP-1600 powers on, switches to the TV input and TV Program sound mode and sets the volume. Mi TV 4S off -> Yamaha YSP-1600 turns off.
+variables:
+  tv_volume: 0.62 # Yamaha volume when the TV turns on (0 to 1, same scale as volume_level)
+triggers:
+  - trigger: state
+    entity_id: media_player.mi_tv_4s
+    from: ['off', 'unavailable']
+    to: 'on'
+    for: '00:00:01' # TV must stay on for 1 second (raise if the speaker starts on short flickers)
+    id: tv_on
+  - trigger: template
+    value_template: "{{ not is_state('media_player.mi_tv_4s', 'on') }}"
+    for: '00:00:10' # TV must stay off or unavailable for 10 seconds (raise to 20 if wifi blips turn the speaker off)
+    id: tv_off
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: tv_on
+        sequence:
+          # Power on the Yamaha YSP-1600 if it is in standby
+          - if:
+              - condition: state
+                entity_id: media_player.yamaha_ysp_1600
+                state: ['off', 'unavailable']
+            then:
+              - action: media_player.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: media_player.yamaha_ysp_1600
+          # Wait until it is awake (max 30 seconds)
+          - wait_template: "{{ states('media_player.yamaha_ysp_1600') not in ['off', 'unavailable', 'unknown'] }}"
+            timeout: '00:00:30'
+            continue_on_timeout: false
+          # Short pause after waking (raise to 2-3 seconds if the input or volume doesn't apply)
+          - delay: '00:00:01'
+          # Switch to the TV input
+          - action: media_player.select_source
+            target:
+              entity_id: media_player.yamaha_ysp_1600
+            data:
+              source: TV
+          # TV Program sound mode (delete this step if you only want the input)
+          - action: media_player.select_sound_mode
+            target:
+              entity_id: media_player.yamaha_ysp_1600
+            data:
+              sound_mode: tv_program
+          # Set the volume from the tv_volume variable at the top
+          - action: media_player.volume_set
+            target:
+              entity_id: media_player.yamaha_ysp_1600
+            data:
+              volume_level: '{{ tv_volume }}'
+      - conditions:
+          - condition: trigger
+            id: tv_off
+        sequence:
+          # Turn the Yamaha off with the TV, whatever input it is on
+          - action: media_player.turn_off
+            target:
+              entity_id: media_player.yamaha_ysp_1600
+mode: restart

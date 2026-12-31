@@ -79,11 +79,8 @@ sudo apt install -y dolphin \
   plasma-desktop \
   sddm
 
-# Install Notepad++
-# sudo snap install notepad-plus-plus
-
-# Install NotepadNext
-flatpak install flathub com.github.dail8859.NotepadNext
+# Install Nextpad++
+# https://github.com/nextpad-plus-plus/nextpad-plus-plus-linux/releases/
 ```
 
 ```sh

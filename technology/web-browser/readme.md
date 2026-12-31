@@ -18,12 +18,12 @@ Hardening Mozilla Firefox (Performance, Privacy, & AI Disable)
 ## uBlock Origin Filters
 
 - Privacy
-  - AdGuard/uBO – URL Tracking Protection
+  - AdGuard/uBO - URL Tracking Protection
 - Cookie notices
-  - uBlock filters – Cookie Notices
+  - uBlock filters - Cookie Notices
 - Annoyances
-  - AdGuard – Annoyances
-  - uBlock filters – Annoyances
+  - AdGuard - Annoyances
+  - uBlock filters - Annoyances
 
 Import:
 

@@ -1,7 +1,7 @@
 # Urlaubsverwaltung + Zeiterfassung + Keycloak
 
 > [!NOTE]  
-> Last update: 2026-11-21
+> Last update: 2026-12-15
 
 ---
 
@@ -47,8 +47,7 @@ subdomain="hr"
 system_user="website"
 server_ip="100.00.000.01"
 
-zeiterfassung_version="3.8.0"
-keycloak_version="26.8.2"
+zeiterfassung_version="3.9.0"
 
 keycloak_http_port=8090
 keycloak_db_name="${system_user}_keycloak"
@@ -103,7 +102,6 @@ echo "subdomain:                     ${subdomain}"
 echo "system_user:                   ${system_user}"
 echo "---"
 echo "zeiterfassung_version:         ${zeiterfassung_version}"
-echo "keycloak_version:              ${keycloak_version}"
 echo "---"
 echo "keycloak_http_port:            ${keycloak_http_port}"
 echo "keycloak_db_name:              ${keycloak_db_name}"
@@ -570,7 +568,7 @@ services:
 
   keycloak:
     container_name: "keycloak_server_${system_user}"
-    image: quay.io/keycloak/keycloak:\${KEYCLOAK_VERSION}
+    image: quay.io/keycloak/keycloak:latest
     # start-dev: TLS is terminated by NGINX, so Keycloak runs plain HTTP internally.
     # --import-realm: auto-imports the realm JSON on first boot.
     command: ["start-dev", "--import-realm"]
@@ -620,7 +618,6 @@ EOF
 
 ```sh
 cat <<EOF > "${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.keycloak"
-KEYCLOAK_VERSION=${keycloak_version}
 KEYCLOAK_HTTP_PORT=${keycloak_http_port}
 KEYCLOAK_DOMAIN=${subdomain}.${domain}
 
@@ -647,7 +644,7 @@ chmod 600 "${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.keycloak"
 mkdir -p "${domain_root_path}/domains/${subdomain}.${domain}/hr/keycloak/"{postgres,import,themes}
 
 cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
-docker compose -f docker-compose.keycloak.yml --env-file .env.keycloak up -d
+docker compose -f docker-compose.keycloak.yml --env-file .env.keycloak up -d --pull always
 
 # Watch for successful startup
 docker logs keycloak_server_${system_user} -f | grep -i "started\|error"
@@ -1096,7 +1093,7 @@ chmod 600 "${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.urlaubsver
 mkdir -p "${domain_root_path}/domains/${subdomain}.${domain}/hr/urlaubsverwaltung/postgres"
 
 cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
-docker compose -f docker-compose.urlaubsverwaltung.yml --env-file .env.urlaubsverwaltung up -d --force-recreate
+docker compose -f docker-compose.urlaubsverwaltung.yml --env-file .env.urlaubsverwaltung up -d --pull always
 
 # Watch for successful startup ("Started UrlaubsverwaltungApplication")
 docker logs urlaubsverwaltung_${system_user} -f | grep -i "started\|error\|oauth"
@@ -1435,7 +1432,7 @@ Create a department and assign an approver: `Company` → `Departments` → `New
 
 Notifications: User → `Notifications` → `E-Mail Notifications` → `Departments`:
 
-- HR manager: `Absences of my colleagues` → Enable `Submissions`, `Reminder for waiting absences to be approved`.
+- HR manager: `Absences of my colleagues` → Enable `Submissions`, `Reminder for waiting absences to be approved`; Disable `Approvals and cancellations`.
 - HR manager: `Sick notes from my colleagues` → Enable `Created sick notes`, `Submissions`, `Accepted Sick Notes`, `Edited Sick Notes`.
 
 `Settings` → `Overtime`:
@@ -1447,28 +1444,43 @@ Notifications: User → `Notifications` → `E-Mail Notifications` → `Departme
 
 ## Data Sync Between Zeiterfassung and Urlaubsverwaltung
 
-Two independent, one-directional scripts. Neither app's code or container is touched.
+Three independent, one-directional scripts. Neither app's code or container is touched.
 
-| Script                                             | Direction                         | Syncs                                                                   | Needs Keycloak?           |
-| -------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------- | ------------------------- |
-| `urlaubsverwaltung_zeiterfassung_sync_absences.py` | Urlaubsverwaltung → Zeiterfassung | approved vacation, special/unpaid leave, sick leave, overtime reduction | Yes (sync-bot)            |
-| `zeiterfassung_urlaubsverwaltung_sync_overtime.py` | Zeiterfassung → Urlaubsverwaltung | worked-hours-derived overtime                                           | No (database-to-database) |
+| Script                                                | Direction                         | Syncs                                                                  | Needs Keycloak?                      |
+| ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------- | ------------------------------------ |
+| `urlaubsverwaltung_zeiterfassung_sync_absences.py`    | Urlaubsverwaltung → Zeiterfassung | approved absences, sick leave, overtime reduction and company closures | Yes (sync-bot)                       |
+| `urlaubsverwaltung_zeiterfassung_sync_user_status.py` | Urlaubsverwaltung → Zeiterfassung | active / deactivated status of employees                               | Yes (sync-bot)                       |
+| `zeiterfassung_urlaubsverwaltung_sync_overtime.py`    | Zeiterfassung → Urlaubsverwaltung | worked-hours-derived overtime                                          | Yes (sync-bot, public holidays only) |
 
-Zeiterfassung has no REST API to integrate against for the Zeiterfassung → Urlaubsverwaltung direction - confirmed directly: `/zeiterfassung/api/...` redirects to Keycloak's browser login (`/oauth2/authorization/default`), which is Spring Security's default behavior for any unmapped path, not a `401` from a real resource server. So the overtime sync reads/writes both apps' Postgres databases directly.
+Zeiterfassung has no REST API to integrate against for the Zeiterfassung → Urlaubsverwaltung direction - confirmed directly: `/zeiterfassung/api/...` redirects to Keycloak's browser login (`/oauth2/authorization/default`), which is Spring Security's default behavior for any unmapped path, not a `401` from a real resource server. So the overtime sync reads Zeiterfassung's and writes Urlaubsverwaltung's Postgres database directly; it only calls Urlaubsverwaltung's API to read each employee's public holidays.
 
-**Absence sync** only syncs finalized absences - vacation requests need `ALLOWED`/`ALLOWED_CANCELLATION_REQUESTED`, sick notes need `ACTIVE` (they don't share vacation's approval workflow). Also upserts two rows into Zeiterfassung's `absence_type` lookup table on every run - required for Zeiterfassung's report to recognize a directly-inserted absence at all; a row with no matching `absence_type` entry is silently dropped by the app, not just displayed incorrectly.
+**Absence sync** only syncs finalized absences - vacation requests need `ALLOWED`/`ALLOWED_CANCELLATION_REQUESTED`, sick notes (`Krank` and `Kind krank`) need `ACTIVE` (they don't share vacation's approval workflow). Each absent day becomes one Zeiterfassung row; two half-day absences of the same category on one day are merged into one full-day row. An overtime reduction row carries that day's share of the request (Urlaubsverwaltung's `durationShares`), not the total of the request. Rows of cancelled or shortened requests are deleted in the same transaction. It also upserts the configured rows into Zeiterfassung's `absence_type` lookup table; a row with no matching type is silently dropped by the app. Company closures are fetched from `/api/company-closures` and synced separately into `company_vacation`, so e.g. an afternoon Christmas Eve closure and a morning leave together reduce an eight-hour day to zero. The endpoint must be available in the installed Urlaubsverwaltung version. Syncing closures does not change the `OTHER` category of paid leave.
 
-**Overtime sync** reads each person's real per-weekday contracted hours from Zeiterfassung's own `working_time` table (not a flat assumption), so mixed full-time/part-time teams get a correct per-person comparison. Full-day absences are naturally excluded (no time entries logged → nothing to compare). Half-day absences (`MORNING`/`NOON`) have their standard hours prorated accordingly, via a join against Zeiterfassung's own `absence` table.
+Closure rows are updated or removed only within the configured sync window; older rows remain as history. If an overlapping company vacation from another integration exists, the sync stops with an error instead of double-counting it. Do not run this closure sync concurrently with Zeiterfassung's RabbitMQ company-vacation integration.
+
+Urlaubsverwaltung handles vacation-balance deductions. A closure configured as `keine - Betriebsruhe ohne Abzug` syncs as a company-wide closure; choosing `Betriebsurlaub`, `Erholungsurlaub`, or another vacation-deducting type instead generates individual vacation applications in Urlaubsverwaltung. Approved applications of every category sync automatically, including new custom types. The absences API provides the type ID and category, but not the label or color, so previously unknown types are registered in Zeiterfassung in yellow with a generic label of their category (e.g. `Urlaub` / `Vacation`, `Sonstige Abwesenheit` / `Other absence`). Existing type labels are preserved; to use the exact custom label and color, add the type to `ZF_ABSENCE_TYPE_UPSERTS`. If a type ID is registered under two categories, the sync stops, because Zeiterfassung looks types up by ID only.
+
+**Overtime sync** writes one external overtime row per person and day with `worked - should`, calculated like Zeiterfassung's own day view:
+
+- `worked`: work entries minus breaks according to Zeiterfassung's `Subtract break from time entry` setting (without it, break entries are not subtracted).
+- `should`: each person's real per-weekday contracted hours from Zeiterfassung's `working_time` (not a flat assumption), 0 on public holidays, reduced by absences, company closures and the day's overtime reduction. Urlaubsverwaltung deducts the overtime reduction itself, so it is not counted twice.
+- Working days without any time entry count as minus hours, starting with the person's first time entry.
+
+People are matched by their Keycloak subject (stored by both apps on login), falling back to email for people who haven't logged in to Urlaubsverwaltung yet. Unchanged rows are not rewritten.
 
 ### Known limitations
 
 - Email-based matching between the two apps (both share one Keycloak realm). Each app refreshes its own local copy of a person's email immediately on that person's next login to that specific app - not on Keycloak's own email change itself, and not synchronized between the two apps. So a changed email only affects matching for the (usually short) window between the Keycloak change and that person's next login to whichever app they haven't opened yet since.
+- Email-based matching applies to the absence and user status syncs only; Urlaubsverwaltung's API does not expose the Keycloak subject.
 - Overtime sync overwrites (not conflicts with) any existing external overtime row on the same `(person, date, date, external=true)` key, but never touches manually-entered (`external=false`) rows.
+- Overtime sync skips a person (exit code 1) while a multi-day overtime reduction row from another source overlaps the window; rows written by the absence sync are always single-day.
+- Overtime sync only recalculates the last `SYNC_WINDOW_PAST_DAYS` days (ending `SYNC_MIN_DAYS_AGO` days before today). Time entries corrected in Zeiterfassung after that are not picked up unless the one-off recalculation below is run.
+- Urlaubsverwaltung carries the overtime balance into the next year automatically. Paid-out overtime is booked manually in Urlaubsverwaltung as a reducing overtime entry (requires `Überstundenabbau ohne Antrag aktivieren`); the sync never touches manual entries.
 - Runs as plain cron jobs - no restart-on-crash beyond cron's own schedule; failures only surface in the log files.
 
 ### Sync Bot (Urlaubsverwaltung → Zeiterfassung)
 
-Dedicated client + user for `urlaubsverwaltung_zeiterfassung_sync_absences.py`, separate from the browser client real users log in through. Needs its own protocol mappers copied from the browser client, or its tokens are valid but UV's API still 403s (Urlaubsverwaltung reads authorities from a flat "roles" claim and checks "aud", neither of which exist on a token by default).
+Dedicated client + user for all three sync scripts, separate from the browser client real users log in through. Needs its own protocol mappers copied from the browser client, or its tokens are valid but UV's API still 403s (Urlaubsverwaltung reads authorities from a flat "roles" claim and checks "aud", neither of which exist on a token by default).
 
 #### Create User
 
@@ -1536,39 +1548,28 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" \
 echo "==> Sync bot ready: ${sync_bot_username}@${subdomain}.${domain}"
 ```
 
-```sh
-echo "==> Provisioning Sync Bot directly in Urlaubsverwaltung database..."
+Log in once at `https://${subdomain}.${domain}/urlaubsverwaltung/` as `${sync_bot_username}@${subdomain}.${domain}`, so Urlaubsverwaltung creates the person itself (correct `person_id_seq` ID, tenant and Keycloak subject as username). Then grant the `OFFICE` role - either in Urlaubsverwaltung (`Personen` → `Sync Bot` → `Berechtigungen`) or with:
 
+```sh
 docker exec -i urlaubsverwaltung_postgres_${system_user} psql \
   -U "${urlaubsverwaltung_db_user}" \
   -d "${urlaubsverwaltung_db_name}" <<EOF
--- Insert person record using auto-calculated next ID
-INSERT INTO person (id, username, email, first_name, last_name, created_at)
-SELECT
-  COALESCE((SELECT MAX(id) FROM person), 0) + 1,
-  '${sync_bot_username}@${subdomain}.${domain}',
-  '${sync_bot_username}@${subdomain}.${domain}',
-  'Sync',
-  'Bot',
-  NOW()
-WHERE NOT EXISTS (
-  SELECT 1 FROM person WHERE username = '${sync_bot_username}@${subdomain}.${domain}'
-);
-
--- Grant USER and OFFICE permissions in person_permissions
+-- person_permissions has no unique constraint, so NOT EXISTS keeps reruns from adding duplicates
 INSERT INTO person_permissions (person_id, permissions)
-SELECT id, 'USER' FROM person WHERE username = '${sync_bot_username}@${subdomain}.${domain}'
-ON CONFLICT DO NOTHING;
-
-INSERT INTO person_permissions (person_id, permissions)
-SELECT id, 'OFFICE' FROM person WHERE username = '${sync_bot_username}@${subdomain}.${domain}'
-ON CONFLICT DO NOTHING;
+SELECT id, 'OFFICE' FROM person p
+WHERE lower(email) = lower('${sync_bot_username}@${subdomain}.${domain}')
+  AND NOT EXISTS (SELECT 1 FROM person_permissions pp WHERE pp.person_id = p.id AND pp.permissions = 'OFFICE');
 EOF
-
-echo "==> Sync bot user provisioned and granted OFFICE role successfully."
 ```
 
-Then log-in once with the `${sync_bot_username}@${subdomain}.${domain}`.
+If the bot was created with an earlier version of this guide (direct `INSERT INTO person` with `MAX(id) + 1`), repair the ID sequence once, or the next new employee's first login can fail with a duplicate key:
+
+```sh
+docker exec -i urlaubsverwaltung_postgres_${system_user} psql \
+  -U "${urlaubsverwaltung_db_user}" \
+  -d "${urlaubsverwaltung_db_name}" \
+  -c "SELECT setval('person_id_seq', GREATEST((SELECT MAX(id) FROM person), (SELECT last_value FROM person_id_seq)));"
+```
 
 #### Environment File
 
@@ -1604,13 +1605,13 @@ cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
 python3 -m venv .venv
 .venv/bin/pip install --quiet requests psycopg2-binary
 
-# Quick manual test run
+# Quick manual test run (DRY_RUN=1 logs everything and writes nothing; set DRY_RUN=0 to write)
 set -a; source .env.urlaubsverwaltung_zeiterfassung_sync_absences; set +a
-.venv/bin/python3 urlaubsverwaltung_zeiterfassung_sync_absences.py
+DRY_RUN=1 SYNC_WINDOW_PAST_DAYS=45 SYNC_WINDOW_FUTURE_DAYS=120 .venv/bin/python3 urlaubsverwaltung_zeiterfassung_sync_absences.py
 
-# Quick manual test run
+# Quick manual test run (DRY_RUN=1 logs everything and writes nothing; set DRY_RUN=0 to write)
 set -a; source .env.urlaubsverwaltung_zeiterfassung_sync_absences; set +a
-.venv/bin/python3 urlaubsverwaltung_zeiterfassung_sync_user_status.py
+DRY_RUN=1 .venv/bin/python3 urlaubsverwaltung_zeiterfassung_sync_user_status.py
 
 # Cron - Run every 2 hours from 08:00 to 20:00
 # (crontab -l 2>/dev/null; echo "0 8-20/2 * * * set -a && . ${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.urlaubsverwaltung_zeiterfassung_sync_absences && set +a && ${domain_root_path}/domains/${subdomain}.${domain}/hr/.venv/bin/python3 ${domain_root_path}/domains/${subdomain}.${domain}/hr/urlaubsverwaltung_zeiterfassung_sync_absences.py >> ${domain_root_path}/domains/${subdomain}.${domain}/hr/urlaubsverwaltung_zeiterfassung_sync_absences.log 2>&1") | crontab -
@@ -1629,7 +1630,7 @@ crontab -l 2>/dev/null | grep -E "(urlaubsverwaltung_zeiterfassung_sync_absences
 
 ### Sync Overtime (Zeiterfassung → Urlaubsverwaltung)
 
-Reads worked hours directly from Zeiterfassung's Postgres and writes them as external overtime rows directly into Urlaubsverwaltung's Postgres. Pure database-to-database - no Keycloak client needed, unlike the absence sync (confirmed Zeiterfassung has no callable REST API for this; `/zeiterfassung/api/...` just redirects to browser login, not a resource-server 401).
+Reads worked hours directly from Zeiterfassung's Postgres and writes them as external overtime rows directly into Urlaubsverwaltung's Postgres (confirmed Zeiterfassung has no callable REST API for this; `/zeiterfassung/api/...` just redirects to browser login, not a resource-server 401). Uses the same sync-bot as the absence sync to read public holidays from Urlaubsverwaltung's API.
 
 #### Environment File
 
@@ -1650,6 +1651,13 @@ UV_DB_USER=${urlaubsverwaltung_db_user}
 UV_DB_PASSWORD=${urlaubsverwaltung_db_password}
 UV_TENANT_ID=default
 
+UV_BASE_URL=http://localhost:${urlaubsverwaltung_http_port}/urlaubsverwaltung
+KEYCLOAK_TOKEN_URL=http://localhost:${keycloak_http_port}/realms/urlaubsverwaltung/protocol/openid-connect/token
+UV_OIDC_CLIENT_ID=${sync_client_id}
+UV_OIDC_CLIENT_SECRET=${sync_client_secret}
+SYNC_BOT_USERNAME=${sync_bot_username}@${subdomain}.${domain}
+SYNC_BOT_PASSWORD=${sync_bot_password}
+
 SYNC_MIN_DAYS_AGO=2
 SYNC_WINDOW_PAST_DAYS=45
 
@@ -1665,9 +1673,10 @@ Reuses the same venv as the absence sync - only `psycopg2-binary` is needed, alr
 ```sh
 cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
 
-# Quick manual test run
+# Quick manual test run (DRY_RUN=1 logs every day's value and writes nothing; set DRY_RUN=0 to write)
+# For a one-off recalculation of a longer period (e.g. after corrections older than the window), raise SYNC_WINDOW_PAST_DAYS (e.g. 130) and run after the period is over with SYNC_MIN_DAYS_AGO=0
 set -a; source .env.zeiterfassung_urlaubsverwaltung_sync_overtime; set +a
-.venv/bin/python3 zeiterfassung_urlaubsverwaltung_sync_overtime.py
+DRY_RUN=1 SYNC_WINDOW_PAST_DAYS=45 SYNC_MIN_DAYS_AGO=2 .venv/bin/python3 zeiterfassung_urlaubsverwaltung_sync_overtime.py
 
 # Cron - Run daily at 03:00
 # (crontab -l 2>/dev/null; echo "0 3 * * * set -a && . ${domain_root_path}/domains/${subdomain}.${domain}/hr/.env.zeiterfassung_urlaubsverwaltung_sync_overtime && set +a && ${domain_root_path}/domains/${subdomain}.${domain}/hr/.venv/bin/python3 ${domain_root_path}/domains/${subdomain}.${domain}/hr/zeiterfassung_urlaubsverwaltung_sync_overtime.py >> ${domain_root_path}/domains/${subdomain}.${domain}/hr/zeiterfassung_urlaubsverwaltung_sync_overtime.log 2>&1") | crontab -
@@ -1747,6 +1756,7 @@ cd ${domain_root_path}/domains/${subdomain}.${domain}/hr
 
 ```sh
 docker exec -it "zeiterfassung_postgres_${system_user}" psql -U "${zeiterfassung_db_user}" -d "${zeiterfassung_db_name}"
+# docker exec -i "zeiterfassung_postgres_${system_user}" psql -U "${zeiterfassung_db_user}" -d "${zeiterfassung_db_name}" -v email=email@website.com -v from=2026-01-01 -v to=2026-12-31 < zeiterfassung_monthly_report.sql
 ```
 
 ```sql

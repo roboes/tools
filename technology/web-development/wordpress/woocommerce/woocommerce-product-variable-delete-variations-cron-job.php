@@ -1,7 +1,7 @@
 <?php
 
 // WordPress WooCommerce - Variable product delete variations (cron job)
-// Last update: 2026-08-24
+// Last update: 2026-12-14
 
 
 // Unschedule all events attached to a given hook
@@ -54,7 +54,7 @@ if (!function_exists('get_product_translation_ids')) {
     }
 }
 
-function product_variable_delete_variations(array $product_ids = [17739, 22204], bool $delete = true): void
+function product_variable_delete_variations(array $product_ids = [22204, 17739, 47630], bool $delete = true): void
 {
     if (!function_exists('WC')) {
         return;

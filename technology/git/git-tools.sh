@@ -66,6 +66,16 @@ if [ "${git_repository}" == "tools" ]; then
 fi
 
 
+## AI characters
+git grep -Ilz '' -- . ':!*wordpress-test-search-term.php' | xargs -0 -r perl -CSD -i -pe '
+  s/[\x{2018}\x{2019}\x{201A}]/\x27/g;
+  s/[\x{201C}\x{201D}\x{201E}]/"/g;
+  s/[\x{2013}\x{2014}]/-/g;
+  s/\x{2026}/.../g;
+  s/[\x{00A0}\x{202F}]/ /g;
+  s/[\x{200B}\x{2060}\x{202A}-\x{202E}\x{2066}-\x{2069}]//g;
+'
+
 ## PHP
 find . -type f -name "*.php" | grep -q . && php-cs-fixer fix . --rules=@PSR12 --using-cache=no --no-interaction
 

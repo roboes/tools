@@ -1246,7 +1246,11 @@ server {
         if ($http_authorization != "") {
           set $skip_cache 1;
         }
-        if ($request_uri ~* "/wp-admin/|/wp-login\\.php|/wp-cron\\.php|/wp-json/|/wc-api/|/admin-ajax\\.php|/cart/|/checkout/|/my-account/|/mein-account/|/kasse/|/finalizacao-de-compra/") {
+        if ($request_uri ~* "/wp-admin/|/wp-login\.php|/wp-cron\.php|/wp-json/|/wc-api/|/admin-ajax\.php|wc-ajax=|/carrinho/|/finalizacao-de-compra/|/minha-conta/|/cart/|/checkout/|/my-account/|/warenkorb/|/kasse/|/mein-account/") {
+          set $skip_cache 1;
+        }
+        # Don't cache the root URL, which may redirect by visitor language
+        if ($request_uri ~ "^/(\?.*)?$") {
           set $skip_cache 1;
         }
         if ($args ~* "(^|&)add-to-cart=") {
@@ -1469,20 +1473,17 @@ Cloudflare → Website → `Caching` → `Cache Rules`.
 - If incoming requests match...: `Custom filter expression`:
 
 ```txt
-(http.request.method in {"POST" "PUT" "DELETE"}) or
-(http.cookie contains "PHPSESSID") or
+(not http.request.method in {"GET" "HEAD"}) or
+(http.cookie contains "wordpress_logged_in_") or
 (http.request.uri.path contains "/wp-admin") or
 (http.request.uri.path contains "/wp-login.php") or
 (http.request.uri.path contains "/wp-cron.php") or
 (http.request.uri.path contains "/wp-json/") or
+(http.cookie contains "woocommerce_items_in_cart") or
+(http.cookie contains "wp_woocommerce_session_") or
 (http.request.uri.path contains "/wc-api/") or
-(http.request.uri.path contains "/admin-ajax.php") or
-(http.cookie contains "wordpress_logged_in_") or
-(http.cookie contains "wordpress_sec_") or
-(http.cookie contains "wp-settings-") or
-(http.cookie contains "wp-settings-time-") or
-(http.cookie contains "woocommerce_") or
-(http.cookie contains "wp_woocommerce_session_")
+(http.request.uri.query contains "add-to-cart=") or
+(http.request.uri.query contains "wc-ajax=")
 ```
 
 - Then... `Bypass cache`.

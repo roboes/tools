@@ -4,6 +4,7 @@ Reads active and inactive people from Urlaubsverwaltung's API and updates the ma
 
 Requires: pip install requests psycopg2-binary
 The sync bot must have the BOSS or OFFICE permission in Urlaubsverwaltung.
+Set DRY_RUN=1 to log every change and roll it back instead of committing.
 """
 
 import logging
@@ -29,6 +30,7 @@ ZF_DB_NAME = os.environ['ZF_DB_NAME']
 ZF_DB_USER = os.environ['ZF_DB_USER']
 ZF_DB_PASSWORD = os.environ['ZF_DB_PASSWORD']
 ZF_TENANT_ID = os.environ.get('ZF_TENANT_ID', 'default')
+DRY_RUN = os.environ.get('DRY_RUN', '') == '1'
 
 
 def get_uv_token() -> str:
@@ -156,9 +158,10 @@ def synchronize_statuses(connection, uv_people: dict[str, bool], zf_users: dict[
                 if current_status == next_status:
                     unchanged += 1
                     continue
+                # Same as Zeiterfassung's TenantUserServiceImpl.deactivateUser: the latest deactivation wins
                 sql = """
                     UPDATE tenant_user
-                    SET status = %s, deactivated_at = COALESCE(deactivated_at, NOW()), updated_at = NOW()
+                    SET status = %s, deactivated_at = NOW(), updated_at = NOW()
                     WHERE id = %s AND tenant_id = %s
                 """
 
@@ -173,6 +176,8 @@ def main() -> int:
     log.info('Fetching Urlaubsverwaltung token for sync-bot...')
     token = get_uv_token()
     uv_people, _ = load_uv_people_by_email(token)
+    # The sync bot only exists in Urlaubsverwaltung
+    uv_people.pop(SYNC_BOT_USERNAME.strip().lower(), None)
 
     connection = zf_connect()
     try:
@@ -193,7 +198,11 @@ def main() -> int:
                 ', '.join(sorted(unmatched_inactive)),
             )
 
-        connection.commit()
+        if DRY_RUN:
+            connection.rollback()
+            log.info('DRY RUN: changes rolled back')
+        else:
+            connection.commit()
 
         log.info('Updated %d user status(es) in Zeiterfassung (%d unchanged)', updated, unchanged)
     except Exception:

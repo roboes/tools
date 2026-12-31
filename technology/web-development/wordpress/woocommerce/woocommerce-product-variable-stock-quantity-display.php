@@ -1,7 +1,7 @@
 <?php
 
 // WooCommerce - Display the total available stock quantity for a variable product before the variations form
-// Last update: 2026-01-30
+// Last update: 2026-12-14
 
 
 if (function_exists('WC') && !is_admin()) {
@@ -14,7 +14,7 @@ if (function_exists('WC') && !is_admin()) {
         }
 
         // Settings
-        $product_ids = [17739, 22204, 31437, 31438];
+        $product_ids = [22204, 31437, 17739, 31438, 47630, 47633];
         $product_variation_ids_exception = [44043, 44044];
         $messages = [
             'available-appointments' => [
