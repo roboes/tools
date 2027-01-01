@@ -6,7 +6,7 @@
 function woocommerce_payment_methods_get()
 {
 
-    $gateways = WC()->payment_gateways->get_available_payment_gateways();
+    $gateways = WC()->payment_gateways()->payment_gateways();
     echo '<pre>';
     foreach ($gateways as $gateway_id => $gateway) {
         echo "ID: {$gateway_id} - Title: {$gateway->get_title()}\n";
@@ -21,7 +21,7 @@ function woocommerce_order_payment_method_update($order_id, $payment_method_id_n
 
     $order = wc_get_order($order_id);
     if ($order) {
-        $available_gateways = WC()->payment_gateways->get_available_payment_gateways();
+        $available_gateways = WC()->payment_gateways()->payment_gateways();
         if (isset($available_gateways[$payment_method_id_new])) {
             $order->set_payment_method($available_gateways[$payment_method_id_new]);
             $order->save();
@@ -41,4 +41,5 @@ woocommerce_payment_methods_get();
 
 // Tests
 $order_id = 10000;
-echo (float) wc_get_order($order_id)->get_meta('PayPal Transaction Fee', true);
+$order = wc_get_order($order_id);
+echo $order ? (float) $order->get_meta('PayPal Transaction Fee', true) : 'Order not found';

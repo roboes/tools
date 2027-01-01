@@ -2,13 +2,40 @@
 // Last update: 2025-11-25
 
 // https://script.google.com → New project →
-// - Editor → Services → Add a service → Gmail API
+//
+// - Services
+//   None (only built-in services)
+//
+// - Properties
+//   Run setScriptProperties() once to initialise all properties, then fill in real values.
+/*
+function setScriptProperties() {
+  PropertiesService.getScriptProperties().setProperties({
+    woocommerce_site_url:        'https://website.com',
+    woocommerce_consumer_key:    'ck_xxxxxxxx',
+    woocommerce_consumer_secret: 'cs_xxxxxxxx',
+    integration_header_value:    'google-apps-script-integration',
+    google_sheets_id:            '1ABC',
+    google_sheets_tab_name:      'sales_orders_articles',
+  });
+  Logger.log('Script properties set.');
+}
+*/
+// - Deploy as web app
+//   Not needed
+//
+// - Schedule trigger (every 4 hours):
 // - Triggers → Add Trigger →
 // -- Choose which function to run: WooCommerceOrdersRetrieve
 // -- Choose which deployment should run: Head
 // -- Select event source: Time-driven
 // -- Select type of time based trigger: Hour timer
-// -- Select minute interval: Every 4 hours
+// -- Select hour interval: Every 4 hours
+
+// ======
+// Config
+// ======
+const config = PropertiesService.getScriptProperties().getProperties();
 
 // Google Sheets Query to aggregate orders from line/item level to order level
 // =QUERY('sales_orders_articles'!A:BD, "SELECT MAX(A), MAX(B), MAX(C), MAX(D), MAX(E), MAX(F), MAX(G), MAX(H), MAX(I), MAX(J), MAX(K), MAX(L), MAX(M), MAX(N), MAX(O), MAX(P), MAX(Q), MAX(R), MAX(S), MAX(T), MAX(U), MAX(V), MAX(W), MAX(X), MAX(Y), MAX(Z), MAX(AA), MAX(AB), MAX(AC), MAX(AD), MAX(AE), MAX(AF), MAX(AG), MAX(AH), MAX(AI), MAX(AJ), MAX(AK), MAX(AL), MAX(AM), MAX(AN), MAX(AO), MAX(AP), MAX(AQ), SUM(AR), SUM(AS), SUM(AT), SUM(AU), SUM(AV), SUM(AW), SUM(AX), SUM(AY), SUM(AZ), SUM(BA), SUM(BB), SUM(BC), SUM(BD) WHERE A IS NOT NULL GROUP BY A, B LABEL MAX(A) 'source_system', MAX(B) 'order_id', MAX(C) 'created_via', MAX(D) 'status', MAX(E) 'date_created', MAX(F) 'date_created_gmt', MAX(G) 'date_modified', MAX(H) 'date_modified_gmt', MAX(I) 'date_paid', MAX(J) 'date_paid_gmt', MAX(K) 'date_completed', MAX(L) 'date_completed_gmt', MAX(M) 'currency', MAX(N) 'prices_include_tax', MAX(O) 'order_attribution_origin', MAX(P) 'order_attribution_device_type', MAX(Q) 'customer_id', MAX(R) 'customer_user_agent', MAX(S) 'customer_note', MAX(T) 'payment_method', MAX(U) 'payment_method_title', MAX(V) 'language_code', MAX(W) 'billing_first_name', MAX(X) 'billing_last_name', MAX(Y) 'billing_company', MAX(Z) 'billing_address_1', MAX(AA) 'billing_address_2', MAX(AB) 'billing_city', MAX(AC) 'billing_state', MAX(AD) 'billing_postcode', MAX(AE) 'billing_country', MAX(AF) 'billing_email', MAX(AG) 'billing_phone', MAX(AH) 'shipping_first_name', MAX(AI) 'shipping_last_name', MAX(AJ) 'shipping_company', MAX(AK) 'shipping_address_1', MAX(AL) 'shipping_address_2', MAX(AM) 'shipping_city', MAX(AN) 'shipping_state', MAX(AO) 'shipping_postcode', MAX(AP) 'shipping_country', MAX(AQ) 'shipping_methods', SUM(AR) 'discount_amount_net', SUM(AS) 'discount_amount_tax', SUM(AT) 'discount_amount_gross', SUM(AU) 'shipping_amount_net', SUM(AV) 'shipping_amount_tax', SUM(AW) 'shipping_amount_gross', SUM(AX) 'items_amount_net', SUM(AY) 'items_amount_tax', SUM(AZ) 'items_amount_gross', SUM(BA) 'transaction_fee', SUM(BB) 'refund_amount_net', SUM(BC) 'refund_amount_tax', SUM(BD) 'refund_amount_gross'", 1)
@@ -17,13 +44,8 @@
 // =QUERY({sales_orders_articles!A:BD, ARRAYFORMULA(IF(ISBLANK(sales_orders_articles!Q:Q), "Guest", IF(sales_orders_articles!E:E = VLOOKUP(sales_orders_articles!Q:Q, QUERY(sales_orders_articles!E:Q, "SELECT Q, MIN(E) WHERE Q IS NOT NULL GROUP BY Q LABEL MIN(E) ''"), 2, FALSE), "New", "Returning")))}, "SELECT MAX(Col1), MAX(Col2), MAX(Col5), MAX(Col6), MAX(Col7), MAX(Col8), MAX(Col9), MAX(Col10), MAX(Col11), MAX(Col12), MAX(Col13), MAX(Col14), MAX(Col17), SUM(Col44), SUM(Col45), SUM(Col46), SUM(Col47), SUM(Col48), SUM(Col49), SUM(Col50), SUM(Col51), SUM(Col52), SUM(Col53), SUM(Col54), SUM(Col55), SUM(Col56), MAX(Col57) WHERE Col1 IS NOT NULL GROUP BY Col1, Col2, Col17 LABEL MAX(Col1) 'source_system', MAX(Col2) 'order_id', MAX(Col5) 'date_created', MAX(Col6) 'date_created_gmt', MAX(Col7) 'date_modified', MAX(Col8) 'date_modified_gmt', MAX(Col9) 'date_paid', MAX(Col10) 'date_paid_gmt', MAX(Col11) 'date_completed', MAX(Col12) 'date_completed_gmt', MAX(Col13) 'currency', MAX(Col14) 'prices_include_tax', MAX(Col17) 'customer_id', SUM(Col44) 'discount_amount_net', SUM(Col45) 'discount_amount_tax', SUM(Col46) 'discount_amount_gross', SUM(Col47) 'shipping_amount_net', SUM(Col48) 'shipping_amount_tax', SUM(Col49) 'shipping_amount_gross', SUM(Col50) 'items_amount_net', SUM(Col51) 'items_amount_tax', SUM(Col52) 'items_amount_gross', SUM(Col53) 'transaction_fee', SUM(Col54) 'refund_amount_net', SUM(Col55) 'refund_amount_tax', SUM(Col56) 'refund_amount_gross', MAX(Col57) 'customer_role'")
 
 function WooCommerceOrdersRetrieve() {
+  // Settings (credentials and IDs are read directly from config, see setScriptProperties() above)
   const options = {
-    woocommerce_site_url: 'https://website.com',
-    woocommerce_consumer_key: 'ck_xxxxxxxx',
-    woocommerce_consumer_secret: 'cs_xxxxxxxx',
-    integration_header_value: 'google-apps-script-integration',
-    google_sheets_id: '1ABC',
-    google_sheets_tab_name: 'sales_orders_articles',
     max_orders_per_run: 1000, // Set to 0 for unlimited
     last_fetch_date_reset: false,
     max_runtime_minutes: 5, // Maximum runtime before stopping
@@ -50,7 +72,7 @@ function WooCommerceOrdersRetrieve() {
 
   // Reusable API fetch function with retry logic
   const fetchWooCommerceAPI = (endpoint, params = {}, retries = 3) => {
-    let url = options.woocommerce_site_url + '/wp-json/wc/v3/' + endpoint;
+    let url = config.woocommerce_site_url + '/wp-json/wc/v3/' + endpoint;
     const queryString = Object.keys(params)
       .map((key) => encodeURIComponent(key) + '=' + encodeURIComponent(params[key]))
       .join('&');
@@ -64,8 +86,8 @@ function WooCommerceOrdersRetrieve() {
         const response = UrlFetchApp.fetch(url, {
           method: 'get',
           headers: {
-            Authorization: 'Basic ' + Utilities.base64Encode(options.woocommerce_consumer_key + ':' + options.woocommerce_consumer_secret),
-            'X-App-Name': options.integration_header_value,
+            Authorization: 'Basic ' + Utilities.base64Encode(config.woocommerce_consumer_key + ':' + config.woocommerce_consumer_secret),
+            'X-App-Name': config.integration_header_value,
           },
           muteHttpExceptions: true,
         });
@@ -213,10 +235,10 @@ function WooCommerceOrdersRetrieve() {
 
   // Write to Sheet
   let sheet;
-  if (options.google_sheets_id) {
-    const googleSpreadsheet = SpreadsheetApp.openById(options.google_sheets_id);
-    sheet = googleSpreadsheet.getSheetByName(options.google_sheets_tab_name);
-    if (!sheet) sheet = googleSpreadsheet.insertSheet(options.google_sheets_tab_name);
+  if (config.google_sheets_id) {
+    const googleSpreadsheet = SpreadsheetApp.openById(config.google_sheets_id);
+    sheet = googleSpreadsheet.getSheetByName(config.google_sheets_tab_name);
+    if (!sheet) sheet = googleSpreadsheet.insertSheet(config.google_sheets_tab_name);
   } else {
     throw new Error('Google Sheets ID not provided. Script cannot continue.');
   }
@@ -444,6 +466,20 @@ function WooCommerceOrdersRetrieve() {
   // Collect all rows to delete (for orders that already exist on the sheet), and also prepare the new rows to append
   const rows = [];
   const rowsToDeleteAll = [];
+
+  // Prefetch product categories in batches of 100 (avoids one request per product; products not returned fall back to getProductCategories)
+  const productIdsToPrefetch = [...new Set(orders.flatMap((order) => (order.line_items || []).map((item) => item.product_id)))].filter(
+    (productId) => productId && !isNaN(productId) && Number(productId) !== 0 && !productCache[productId]
+  );
+  for (let i = 0; i < productIdsToPrefetch.length; i += 100) {
+    const productsData = fetchWooCommerceAPI('products', { include: productIdsToPrefetch.slice(i, i + 100).join(','), per_page: 100 });
+    (productsData || []).forEach((productData) => {
+      productCache[productData.id] = (productData.categories || []).map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+      }));
+    });
+  }
 
   orders.forEach((order) => {
     if (!order.line_items || order.line_items.length === 0) return;

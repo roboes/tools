@@ -293,8 +293,8 @@
           cellStart.outerHTML,
           cellEnd.outerHTML,
           productInput.outerHTML,
-          `<input type="date" name="date-input" value="${new Date().toISOString().substring(0, 10)}">`,
-          `<button type="button" onclick="removeRow(this)">${language.includes('language-de') ? 'Entfernen' : 'Remove'}</button>`,
+          `<input type="date" name="date-input" value="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().substring(0, 10)}">`,
+          `<button type="button" onclick="removeRow(this)">${language === 'de' ? 'Entfernen' : 'Remove'}</button>`,
         ];
 
         cellContents.forEach((content) => {
@@ -322,7 +322,7 @@
       }
 
       // Get today's date
-      const today = new Date().toISOString().substring(0, 10);
+      const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().substring(0, 10); // Local date (toISOString alone is UTC)
       document.querySelectorAll('input[name="date-input"]')[0].value = today;
 
       // Enable "Generate" button
@@ -393,7 +393,7 @@
           const cellStart = parseInt(cellStartInputs[i].value);
           const cellEnd = parseInt(cellEndInputs[i].value);
           const productInput = productInputs[i].value;
-          const dateInput = new Date(dateInputs[i].value);
+          const dateInput = new Date(dateInputs[i].value + 'T00:00'); // Parse as local date
           const validity = new Date(dateInput);
           validity.setDate(validity.getDate() + 180);
 

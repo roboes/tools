@@ -67,6 +67,10 @@ if (function_exists('WC')) {
     // Hide expired variations from the frontend
     add_filter(hook_name: 'woocommerce_available_variation', callback: function ($variation_data, $product, $variation) {
 
+        if (!is_array($variation_data)) {
+            return $variation_data;
+        }
+
         $expiry_date = get_post_meta($variation->get_id(), '_product_variation_expiry_date', true);
 
         if ($expiry_date) {

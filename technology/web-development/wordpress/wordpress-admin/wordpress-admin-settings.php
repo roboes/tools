@@ -21,7 +21,8 @@ add_action(hook_name: 'pre_get_posts', callback: function (WP_Query $query): voi
 
     $post_type = $query->get('post_type');
 
-    if (in_array(needle: $post_type, haystack: ['attachment', 'page', 'post', 'product', 'elementor_library'], strict: true)) {
+    // Only apply the default sort if the admin has not chosen a column sort
+    if (empty($_GET['orderby']) && in_array(needle: $post_type, haystack: ['attachment', 'page', 'post', 'product', 'elementor_library'], strict: true)) {
         $query->set('orderby', 'title');
         $query->set('order', 'ASC');
     }

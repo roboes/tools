@@ -23,9 +23,13 @@ function woocommerce_product_sku_update_to_gtin()
 
                 // Check if GTIN exists and is different from current SKU
                 if ($gtin && $gtin !== $current_sku) {
-                    $variation->set_sku($gtin);
-                    $variation->save();
-                    echo 'Updated SKU for Variation ID ' . $variation_id . ' from ' . $current_sku . ' to ' . $gtin . '<br>';
+                    try {
+                        $variation->set_sku($gtin);
+                        $variation->save();
+                        echo 'Updated SKU for Variation ID ' . $variation_id . ' from ' . $current_sku . ' to ' . $gtin . '<br>';
+                    } catch (WC_Data_Exception $e) {
+                        echo 'Failed to update SKU for Variation ID ' . $variation_id . ' to ' . $gtin . ': ' . $e->getMessage() . '<br>';
+                    }
                 }
             }
         } else {
@@ -35,9 +39,13 @@ function woocommerce_product_sku_update_to_gtin()
 
             // Check if GTIN exists and is different from current SKU
             if ($gtin && $gtin !== $current_sku) {
-                $product->set_sku($gtin);
-                $product->save();
-                echo 'Updated SKU for Product ID ' . $product->get_id() . ' from ' . $current_sku . ' to ' . $gtin . '<br>';
+                try {
+                    $product->set_sku($gtin);
+                    $product->save();
+                    echo 'Updated SKU for Product ID ' . $product->get_id() . ' from ' . $current_sku . ' to ' . $gtin . '<br>';
+                } catch (WC_Data_Exception $e) {
+                    echo 'Failed to update SKU for Product ID ' . $product->get_id() . ' to ' . $gtin . ': ' . $e->getMessage() . '<br>';
+                }
             }
         }
     }

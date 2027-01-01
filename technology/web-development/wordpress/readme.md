@@ -11,7 +11,7 @@
 [WinSCP](https://winscp.net): Search for automatically generated WordPress media sizes using the following command:
 
 ```sh
-*-???x???.jpg
+*-???x???.jpg; *-????x???.jpg; *-???x????.jpg; *-????x????.jpg
 ```
 
 After removing all unused media sizes, regenerate thumbnails using [Force Regenerate Thumbnails](https://wordpress.org/plugins/force-regenerate-thumbnails/) and clean up the orphaned media entries.
@@ -73,7 +73,7 @@ done
 ```sql
 SELECT *, LENGTH(option_value) AS size
 FROM wp_options
-WHERE autoload = 'yes'
+WHERE autoload IN ('yes', 'on', 'auto-on', 'auto')
 ORDER BY size DESC
 ```
 

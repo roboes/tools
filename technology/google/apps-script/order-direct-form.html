@@ -523,7 +523,7 @@
   // Init
   // ====
   document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('inp-date').min = new Date().toISOString().split('T')[0];
+    document.getElementById('inp-date').min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]; // Local date (toISOString alone is UTC)
 
     document.getElementById('btn-add').addEventListener('click', addRow);
     document.getElementById('btn-submit').addEventListener('click', submitOrder);
@@ -564,7 +564,7 @@
     const dateVal = document.getElementById('inp-date').value;
     if (!dateVal) return;
 
-    const dayKey = DAY_KEYS[new Date(dateVal).getDay()];
+    const dayKey = DAY_KEYS[new Date(dateVal).getUTCDay()];
     if (options.timeSlots[dayKey].length === 0) {
       // Closed that day
       setError('field-date', options.strings.errSunday);
@@ -576,7 +576,7 @@
   function populateTimeSlots() {
     const sel = document.getElementById('inp-time');
     const dateVal = document.getElementById('inp-date').value;
-    const dayKey = dateVal ? DAY_KEYS[new Date(dateVal).getDay()] : 'Monday';
+    const dayKey = dateVal ? DAY_KEYS[new Date(dateVal).getUTCDay()] : 'Monday';
     const slots = options.timeSlots[dayKey] || [];
 
     sel.innerHTML = `<option value="">- Zeit wählen -</option>`;

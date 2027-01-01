@@ -27,7 +27,7 @@ function remove_media_attributes()
         }
 
         // Remove alternative text (image_alt)
-        $alt_text_removed = delete_metadata('post', $attachment->ID, '_wp_attachment_image_alt', '', true);
+        $alt_text_removed = delete_post_meta($attachment->ID, '_wp_attachment_image_alt');
         if ($alt_text_removed) {
             echo 'Attachment attribute image_alt removed: ' . $attachment->ID . ' - ' . $attachment->post_title . '<br>';
         } else {
@@ -38,7 +38,7 @@ function remove_media_attributes()
         $caption_removed = wp_update_post([
             'ID'           => $attachment->ID,
             'post_excerpt' => '',
-        ]);
+        ], wp_error: true);
 
         if (is_wp_error($caption_removed)) {
             echo 'Failed to clear caption (post excerpt) for attachment ' . $attachment->ID . ': ' . $caption_removed->get_error_message() . '<br>';
@@ -50,7 +50,7 @@ function remove_media_attributes()
         $description_removed = wp_update_post([
             'ID'           => $attachment->ID,
             'post_content' => '',
-        ]);
+        ], wp_error: true);
 
         if (is_wp_error($description_removed)) {
             echo 'Failed to clear description (post content) for attachment ' . $attachment->ID . ': ' . $description_removed->get_error_message() . '<br>';

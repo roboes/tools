@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Video Tools
 # Last update: 2026-02-25
 

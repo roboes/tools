@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Git Tools
 # Last update: 2026-10-29
 

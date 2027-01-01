@@ -106,4 +106,30 @@ if (function_exists('WC') && !is_admin()) {
 
     }
 
+    // Server-side enforcement of the consent checkbox
+    add_filter(hook_name: 'woocommerce_add_to_cart_validation', callback: 'woocommerce_validate_terms_checkbox_legal_warning', priority: 10, accepted_args: 2);
+
+    function woocommerce_validate_terms_checkbox_legal_warning(bool $passed, int $product_id): bool
+    {
+        $product = wc_get_product($product_id);
+
+        if (!$product instanceof WC_Product || empty($product->get_meta('product_legal_details', true)) || isset($_POST['checkbox_legal_warning'])) {
+            return $passed;
+        }
+
+        $messages = [
+            'legal-warning-error' => [
+                'en' => 'You must agree with the terms to proceed.',
+                'de' => 'Du musst mit den Bedingungen einverstanden sein, um fortzufahren.',
+            ],
+        ];
+
+        // Get current language (Polylang/WPML)
+        $browsing_language = defined('ICL_LANGUAGE_CODE') ? ICL_LANGUAGE_CODE : 'en';
+
+        wc_add_notice($messages['legal-warning-error'][$browsing_language] ?? array_first($messages['legal-warning-error']), 'error');
+
+        return false;
+    }
+
 }

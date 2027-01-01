@@ -149,7 +149,8 @@ function cron_job_run_slugs_update(): void
             $old_slug = $post->post_name;
 
             // Check the slug and run an update if necessary
-            $new_slug = sanitize_title(title: $post->post_title);
+            // wp_unique_post_slug() avoids perpetual renames when titles collide (-2 suffix)
+            $new_slug = wp_unique_post_slug(slug: sanitize_title(title: $post->post_title), post_id: $post->ID, post_status: $post->post_status, post_type: $post->post_type, post_parent: $post->post_parent);
 
             if ($old_slug !== $new_slug) {
                 wp_update_post(postarr: [
@@ -186,7 +187,8 @@ function cron_job_run_slugs_update(): void
                 $old_slug = $post->post_name;
 
                 // Check the slug and run an update if necessary
-                $new_slug = sanitize_title(title: $post->post_title);
+                // wp_unique_post_slug() avoids perpetual renames when titles collide (-2 suffix)
+                $new_slug = wp_unique_post_slug(slug: sanitize_title(title: $post->post_title), post_id: $post->ID, post_status: $post->post_status, post_type: $post->post_type, post_parent: $post->post_parent);
 
                 // Example of additional slug modification logic (uncomment if needed)
                 // $new_slug = str_replace(['(', ')'], '', $new_slug);
@@ -210,8 +212,8 @@ function cron_job_run_slugs_update(): void
     // Settings
     $attachment_id_exempt = [];
 
-    // Query attachments that are not attached to any post ('post_parent' => null)
-    $attachment_ids = get_posts(['post_type' => 'attachment', 'numberposts' => -1, 'post_status' => null, 'post_parent' => null, 'fields' => 'ids']);
+    // Query attachments that are not attached to any post ('post_parent' => 0)
+    $attachment_ids = get_posts(['post_type' => 'attachment', 'numberposts' => -1, 'post_status' => null, 'post_parent' => 0, 'fields' => 'ids']);
 
     if (!empty($attachment_ids)) {
 

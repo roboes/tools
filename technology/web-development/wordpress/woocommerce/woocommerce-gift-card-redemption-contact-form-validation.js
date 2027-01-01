@@ -6,7 +6,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const warningDiv = document.getElementById('gift-card-warning');
   const submitBtn = document.querySelector('.wpcf7-submit');
 
-  if (giftCardInput) {
+  if (giftCardInput && warningDiv) {
     giftCardInput.addEventListener('input', function () {
       const val = this.value.toUpperCase();
 

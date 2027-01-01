@@ -22,6 +22,7 @@ Notes:
   (1) "_coupon_code_{meta_suffix}": The generated coupon code.
   (2) "_coupon_expiry_timestamp_{meta_suffix}": Unix timestamp of coupon expiration date.
   (3) "_coupon_balance_processed": Flag indicating balance deduction was completed.
+  (4) "_coupon_balance_deducted": Amount deducted per coupon code (shown in a warning order note if the order is cancelled or failed; the balance is then corrected manually).
 - PDF generation & emailing: Creates a custom PDF gift card using the Dompdf library and emails it to the customer automatically upon payment.
 - Multilingual support: Uses Polylang/WPML to detect the order language and provides all notifications, emails, and PDF text in either German or English.
 */
@@ -75,7 +76,7 @@ foreach ($order->get_items() as $item) {
     $suffix = $coupon_data->config['meta_key_suffix'];
 
     // Confirm this is the right coupon type for this item (case-insensitive)
-    if (strtoupper($order->get_meta('_coupon_code_' . $suffix)) !== strtoupper($coupon_code)) continue;
+    if (strtoupper($item->get_meta('_coupon_code') ?: $order->get_meta('_coupon_code_' . $suffix)) !== strtoupper($coupon_code)) continue;
 
     $found = true;
     $product_parent_id      = wp_get_post_parent_id($product_id) ?: $product_id;
@@ -83,7 +84,7 @@ foreach ($order->get_items() as $item) {
     $product_url            = get_permalink($product_parent_id);
     $language               = apply_filters('wpml_element_language_code', null, ['element_id' => $order_id, 'element_type' => 'post']) ?: 'de';
     $coupon_is_fixed_amount = $coupon_data->config['coupon_is_fixed_amount'];
-    $coupon_amount_formatted = html_entity_decode(wp_strip_all_tags(wc_price($item->get_total())));
+    $coupon_amount_formatted = html_entity_decode(wp_strip_all_tags(wc_price(wc_prices_include_tax() ? (float) $item->get_total() + (float) $item->get_total_tax() : (float) $item->get_total())));
 
     $product_display_name = $coupon_is_fixed_amount
         ? ($language === 'de' ? $product_parent_name . ' im Wert von ' . $coupon_amount_formatted : $product_parent_name . ' with a value of ' . $coupon_amount_formatted)
@@ -199,8 +200,10 @@ if (function_exists('WC')) {
             $items_to_process = [];
             foreach ($order->get_items() as $line_item) {
                 $items_to_process[] = [
-                    'id'     => $line_item->get_variation_id() ?: $line_item->get_product_id(),
-                    'amount' => $line_item->get_total()
+                    'id'        => $line_item->get_variation_id() ?: $line_item->get_product_id(),
+                    // Amount paid for the line (gross if the shop prices include tax, same as the balance deduction)
+                    'amount'    => wc_prices_include_tax() ? (float) $line_item->get_total() + (float) $line_item->get_total_tax() : (float) $line_item->get_total(),
+                    'line_item' => $line_item,
                 ];
             }
         } else {
@@ -220,8 +223,13 @@ if (function_exists('WC')) {
             $coupon_data = get_coupon_variation_validation(item_id: $item['id']);
 
             if ($coupon_data) {
-                // Skip if order already has this coupon generated (only for real orders)
-                if ($order && $order->get_meta('_coupon_code_' . $coupon_data->config['meta_key_suffix'])) {
+                // Skip if a coupon was already generated for this order line (only for real orders)
+                if ($order && $item['line_item']->get_meta('_coupon_code')) {
+                    continue;
+                }
+
+                // Orders processed before per-line tracking: one coupon per type was generated
+                if ($order && $order->get_meta('_coupon_code_' . $coupon_data->config['meta_key_suffix']) && $order->get_meta('_coupon_codes_per_line') !== 'yes') {
                     continue;
                 }
 
@@ -289,7 +297,12 @@ if (function_exists('WC')) {
                 $coupon->save();
 
                 if ($order) {
+                    // Log to order line
+                    $item['line_item']->update_meta_data('_coupon_code', $coupon_code);
+                    $item['line_item']->save();
+
                     // Log to order
+                    $order->update_meta_data('_coupon_codes_per_line', 'yes');
                     $order->update_meta_data('_coupon_code_' . $coupon_data->config['meta_key_suffix'], $coupon_code);
                     $order->update_meta_data('_coupon_expiry_timestamp_' . $coupon_data->config['meta_key_suffix'], $coupon_expiry_date->getTimestamp());
                     $order->save();
@@ -353,7 +366,7 @@ if (function_exists('WC')) {
         $purchase_date  = $order ? $order->get_date_created() : new DateTimeImmutable(datetime: 'now', timezone: wp_timezone());
         $site_url       = get_option(option: 'siteurl');
         $blog_name      = get_option(option: 'blogname');
-        $coupon_code    = $order ? $order->get_meta('_coupon_code_' . $meta_suffix) : $manual_data['code'];
+        $coupon_code    = $manual_data['code'] ?? $order->get_meta('_coupon_code_' . $meta_suffix);
         $coupon_expiry_timestamp   = $order ? $order->get_meta('_coupon_expiry_timestamp_' . $meta_suffix) : $manual_data['expiry'];
 
         // Translations
@@ -602,10 +615,70 @@ if (function_exists('WC')) {
     }
 
 
-    // Deducts used amount from coupon balance and tracks redemption history
+    // Deducts used amount from coupon balance and tracks redemption history (immediately when the order is placed at checkout)
     add_action(hook_name: 'woocommerce_checkout_order_processed', callback: 'coupon_balance', priority: 10, accepted_args: 1);
 
+    // Alternative (not used): deduct only when the order reaches a paid/placed status. Not used because orders paid by
+    // "Direkte Banküberweisung" (BACS) need a manual payment check, so the gift card balance must be reserved already at checkout.
+    // add_action(hook_name: 'woocommerce_order_status_on-hold', callback: 'coupon_balance', priority: 10, accepted_args: 1);
+    // add_action(hook_name: 'woocommerce_order_status_processing', callback: 'coupon_balance', priority: 10, accepted_args: 1);
+    // add_action(hook_name: 'woocommerce_order_status_completed', callback: 'coupon_balance', priority: 10, accepted_args: 1);
+
+    // Cancelled or failed orders: only add a warning order note (the balance is corrected manually if needed)
+    add_action(hook_name: 'woocommerce_order_status_cancelled', callback: 'coupon_balance_cancelled_warning', priority: 10, accepted_args: 1);
+    add_action(hook_name: 'woocommerce_order_status_failed', callback: 'coupon_balance_cancelled_warning', priority: 10, accepted_args: 1);
+
+    // Serializes balance updates across parallel requests (e.g. two orders using the same gift card at the same time)
+    // Returns true if the lock was acquired (GET_LOCK returns 1, 0 on timeout and NULL on error)
+    function coupon_balance_lock(bool $acquire, int $order_id = 0): bool
+    {
+        global $wpdb;
+
+        if (!$acquire) {
+            $wpdb->get_var("SELECT RELEASE_LOCK('coupon_balance')");
+            return true;
+        }
+
+        $locked = (string) $wpdb->get_var("SELECT GET_LOCK('coupon_balance', 10)") === '1';
+
+        // Continue without the lock (skipping would leave the balance unchanged), but make it visible so the balance can be checked
+        if (!$locked) {
+            error_log("coupon_balance: lock not acquired for order #{$order_id}, continuing without lock");
+            $order = wc_get_order($order_id);
+            // Only orders that used a gift card (fixed_cart coupon, same as the balance deduction) get the note
+            $order_has_gift_card = $order && array_filter($order->get_coupon_codes(), static fn (string $code): bool => (new WC_Coupon($code))->get_discount_type() === 'fixed_cart');
+            if ($order_has_gift_card) {
+                $order->add_order_note('Gift card balance updated without database lock (lock not acquired). Please check the gift card balance.');
+            }
+        }
+
+        return $locked;
+    }
+
+    // Loads the coupon bypassing cached values, so the balance read inside the lock is current
+    function coupon_balance_coupon_load(string $coupon_code): ?WC_Coupon
+    {
+        $coupon_id = wc_get_coupon_id_by_code($coupon_code);
+        if (!$coupon_id) {
+            return null;
+        }
+        clean_post_cache($coupon_id);
+        return new WC_Coupon($coupon_id);
+    }
+
     function coupon_balance(int $order_id): void
+    {
+        $locked = coupon_balance_lock(acquire: true, order_id: $order_id);
+        try {
+            coupon_balance_deduct(order_id: $order_id);
+        } finally {
+            if ($locked) {
+                coupon_balance_lock(acquire: false);
+            }
+        }
+    }
+
+    function coupon_balance_deduct(int $order_id): void
     {
         $order = wc_get_order($order_id);
 
@@ -620,8 +693,13 @@ if (function_exists('WC')) {
             return;
         }
 
+        $coupons_deducted = [];
+
         foreach ($coupons_applied as $coupon_code) {
-            $coupon = new WC_Coupon($coupon_code);
+            $coupon = coupon_balance_coupon_load(coupon_code: $coupon_code);
+            if (!$coupon) {
+                continue;
+            }
             // Target all fixed_cart coupons
             if ($coupon->get_id() !== 0 && $coupon->get_discount_type() === 'fixed_cart') {
                 // Get the specific discount this coupon provided in this order
@@ -657,10 +735,12 @@ if (function_exists('WC')) {
                 $coupon_current_balance = (float) $coupon->get_amount();
                 $coupon_new_balance = max(0, $coupon_current_balance - $discount_applied);
                 $coupon->set_amount($coupon_new_balance);
+                $coupons_deducted[$coupon_code] = ['amount' => $coupon_current_balance - $coupon_new_balance];
 
                 // If the balance is now zero, set the limit to the current usage so it officially "expires" and can't be added to future carts
                 if ($coupon_new_balance <= 0.01) {
-                    $coupon->set_usage_limit($coupon->get_usage_count() + 1);
+                    // Include this order's usage if WooCommerce has not counted it yet
+                    $coupon->set_usage_limit($coupon->get_usage_count() + ($order->get_data_store()->get_recorded_coupon_usage_counts($order) ? 0 : 1));
                 }
 
                 $coupon->save();
@@ -669,10 +749,31 @@ if (function_exists('WC')) {
 
         // Lock the order so the balance is not subtracted again
         $order->update_meta_data('_coupon_balance_processed', 'yes');
+        $order->update_meta_data('_coupon_balance_deducted', $coupons_deducted);
         $order->save();
 
     }
 
+    function coupon_balance_cancelled_warning(int $order_id): void
+    {
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            return;
+        }
+
+        $coupons_deducted = $order->get_meta('_coupon_balance_deducted');
+        if (!is_array($coupons_deducted) || empty($coupons_deducted)) {
+            return;
+        }
+
+        // The balance is not restored automatically (the order could still be paid later); correct it manually if needed
+        foreach ($coupons_deducted as $coupon_code => $deduction) {
+            if ((float) $deduction['amount'] <= 0) {
+                continue;
+            }
+            $order->add_order_note("⚠️ Gift card {$coupon_code}: " . html_entity_decode(wp_strip_all_tags(wc_price($deduction['amount']))) . " was deducted from its balance. This order is now " . wc_get_order_status_name($order->get_status()) . ". If it is not paid, or the customer reorders without this discount, go to Marketing → Coupons → {$coupon_code}, add the amount back to Coupon amount and empty Usage limit per coupon (unlimited).");
+        }
+    }
 
     add_action(hook_name: 'woocommerce_cart_totals_after_order_total', callback: 'gift_card_balance_projected_display', priority: 10, accepted_args: 0);
     add_action(hook_name: 'woocommerce_review_order_after_order_total', callback: 'gift_card_balance_projected_display', priority: 10, accepted_args: 0);

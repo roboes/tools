@@ -63,6 +63,10 @@ if (function_exists('WC')) {
         add_filter(
             hook_name: 'woocommerce_available_variation',
             callback: function ($data, $product, $variation) {
+                if (!is_array($data)) {
+                    return $data;
+                }
+
                 $url = get_post_meta(
                     post_id: $variation->get_id(),
                     key: '_product_variation_external_url',
@@ -123,7 +127,7 @@ if (function_exists('WC')) {
 
                     $('form.variations_form')
                         .on('found_variation', function(e, variation) {
-                            var $button = $('.single_add_to_cart_button, a.product_type_external');
+                            var $button = $(this).find('.single_add_to_cart_button, a.product_type_external');
 
                             if (!originalButtonHtml && $button.hasClass('single_add_to_cart_button')) {
                                 originalButtonHtml = $button.prop('outerHTML');
@@ -141,11 +145,13 @@ if (function_exists('WC')) {
                                     buttonText + '<span data-price>' + priceHtml + '</span>' + 
                                     '</a>'
                                 );
+                            } else if (originalButtonHtml && $button.is('a.product_type_external')) {
+                                $button.replaceWith(originalButtonHtml);
                             }
                         })
                         .on('reset_data', function() {
                             if (originalButtonHtml) {
-                                $('.single_add_to_cart_button, a.product_type_external').replaceWith(originalButtonHtml);
+                                $(this).find('.single_add_to_cart_button, a.product_type_external').replaceWith(originalButtonHtml);
                             }
                         });
                 });

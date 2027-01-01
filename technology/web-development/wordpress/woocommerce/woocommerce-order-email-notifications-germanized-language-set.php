@@ -13,6 +13,9 @@ if (function_exists('WC') && class_exists('WooCommerce_Germanized') && class_exi
 
     class WC_Email_Locale_Handler
     {
+        // Whether each setup call switched the locale, so restore only undoes its own switch
+        private array $locale_switched = [];
+
         public function __construct()
         {
             // Hook into StoreaBill's email locale system (adds Polylang support)
@@ -22,6 +25,7 @@ if (function_exists('WC') && class_exists('WooCommerce_Germanized') && class_exi
 
         public function setup_storeabill_email_locale($email, $lang = false)
         {
+            $switched = false;
             try {
                 if (!is_object($email)) {
                     return;
@@ -29,7 +33,7 @@ if (function_exists('WC') && class_exists('WooCommerce_Germanized') && class_exi
 
                 // If explicit language provided, use it
                 if ($lang && is_string($lang)) {
-                    switch_to_locale($lang);
+                    $switched = switch_to_locale($lang);
                     return;
                 }
 
@@ -55,19 +59,23 @@ if (function_exists('WC') && class_exists('WooCommerce_Germanized') && class_exi
                         $order_locale = function_exists('pll_get_post_language') ? (pll_get_post_language($order->get_id(), 'locale') ?: get_locale()) : get_locale();
 
                         if ($order_locale) {
-                            switch_to_locale($order_locale);
+                            $switched = switch_to_locale($order_locale);
                         }
                     }
                 }
             } catch (Throwable $error) {
                 error_log('WC_Email_Locale_Handler: ' . $error->getMessage());
+            } finally {
+                $this->locale_switched[] = $switched;
             }
         }
 
         public function restore_storeabill_email_locale($email)
         {
             try {
-                restore_previous_locale();
+                if (array_pop($this->locale_switched)) {
+                    restore_previous_locale();
+                }
             } catch (Throwable $error) {
                 error_log('WC_Email_Locale_Handler restore: ' . $error->getMessage());
             }

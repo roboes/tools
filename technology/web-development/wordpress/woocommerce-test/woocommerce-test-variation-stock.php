@@ -11,6 +11,10 @@ function get_all_variation_stock($product_ids)
         // Get the product object
         $product = wc_get_product($product_id);
 
+        if (!$product) {
+            continue;
+        }
+
         // Check if the product has variations
         if ($product->is_type('variable')) {
             // Get all variation IDs

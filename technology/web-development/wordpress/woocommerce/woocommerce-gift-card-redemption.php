@@ -3,8 +3,11 @@
 // Last update: 2026-12-14
 
 
-// Add this line to wp-config.php file
-// define('GOOGLE_APPS_SCRIPT_GIFT_CARD', 'https://script.google.com/macros/s/');
+// Add these lines to wp-config.php file (both are required, see technology/google/apps-script/woocommerce-gift-card-redemption.js)
+// Web app URL: Apps Script → Deploy → Manage deployments → Web app URL
+// define('GOOGLE_APPS_SCRIPT_GIFT_CARD', 'https://script.google.com/macros/s/.../exec');
+// Shared secret: Apps Script → Project Settings → Script Properties → value of "shared_secret"
+// define('GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET', '');
 
 /*
 // Manually send training confirmation email
@@ -71,6 +74,7 @@ if (function_exists('WC')) {
 
     add_action(hook_name: 'woocommerce_order_status_completed', callback: 'order_completed_gift_card_redemption_tools', priority: 10, accepted_args: 1);
     add_action(hook_name: 'wpcf7_mail_sent', callback: 'cf7_gift_card_redemption_tools', priority: 10, accepted_args: 1);
+    add_filter(hook_name: 'wpcf7_validate', callback: 'cf7_gift_card_redemption_validate', priority: 20, accepted_args: 2);
 
     if (!is_admin()) {
         add_action(hook_name: 'woocommerce_before_add_to_cart_button', callback: 'woocommerce_add_gift_card_checkbox', priority: 10, accepted_args: 1);
@@ -313,6 +317,87 @@ if (function_exists('WC')) {
     }
 
 
+    // Server-side validation of the gift card redemption form (client-side checks can be bypassed)
+    function gift_card_redemption_validation_error(array $data): string
+    {
+        // Settings (same as woocommerce_add_gift_card_checkbox)
+        $product_ids = [22204, 31437];
+        $product_variation_ids_exception = [44043, 44044];
+
+        $product_id = (int) ($data['product-id'] ?? 0);
+        $product_variation_id = (int) ($data['product-variation-id'] ?? 0);
+        $product_quantity = (int) ($data['product-quantity'] ?? 0);
+        $gift_card_id = strtoupper(trim((string) ($data['gift-card-id'] ?? '')));
+
+        if (str_starts_with($gift_card_id, 'KA-')) {
+            return 'gift_card_invalid';
+        }
+
+        $variation = $product_variation_id > 0 ? wc_get_product($product_variation_id) : null;
+        if (
+            !in_array($product_id, $product_ids, strict: true)
+            || in_array($product_variation_id, $product_variation_ids_exception, strict: true)
+            || !$variation instanceof WC_Product_Variation
+            || $variation->get_parent_id() !== $product_id
+        ) {
+            return 'product_invalid';
+        }
+
+        if ($product_quantity < 1 || ($variation->get_manage_stock() && $product_quantity > (int) $variation->get_stock_quantity())) {
+            return 'quantity_invalid';
+        }
+
+        return '';
+    }
+
+
+    function cf7_gift_card_redemption_validate(WPCF7_Validation $result, array $tags): WPCF7_Validation
+    {
+        // Array of form IDs to handle
+        $form_ids = [38604, 38645];
+
+        $contact_form = WPCF7_ContactForm::get_current();
+        $submission = WPCF7_Submission::get_instance();
+        if (!$contact_form || !$submission || empty($tags) || !in_array((int) $contact_form->id(), $form_ids, strict: true)) {
+            return $result;
+        }
+
+        $error = gift_card_redemption_validation_error($submission->get_posted_data());
+        if ($error === '') {
+            return $result;
+        }
+
+        $messages = [
+            'gift_card_invalid' => [
+                'en' => 'This gift card cannot be redeemed here.',
+                'de' => 'Dieser Gutschein kann hier nicht eingelöst werden.',
+            ],
+            'product_invalid' => [
+                'en' => 'The selected training is invalid. Please select the training again on the product page.',
+                'de' => 'Das ausgewählte Training ist ungültig. Bitte wähle das Training erneut auf der Produktseite aus.',
+            ],
+            'quantity_invalid' => [
+                'en' => 'The selected quantity is not available.',
+                'de' => 'Die ausgewählte Menge ist nicht verfügbar.',
+            ],
+        ];
+        $browsing_language = (int) $contact_form->id() === 38604 ? 'de' : 'en';
+
+        // Attach the error to the gift card field if present, otherwise to the first field
+        $error_tag = $tags[array_key_first($tags)];
+        foreach ($tags as $tag) {
+            if ($tag->name === 'gift-card-id') {
+                $error_tag = $tag;
+                break;
+            }
+        }
+
+        $result->invalidate($error_tag, $messages[$error][$browsing_language]);
+
+        return $result;
+    }
+
+
     function cf7_gift_card_redemption_tools(WPCF7_ContactForm $contact_form): void
     {
         // Array of form IDs to handle
@@ -340,6 +425,10 @@ if (function_exists('WC')) {
         if ($submission) {
             $data = $submission->get_posted_data();
 
+            if (gift_card_redemption_validation_error($data) !== '') {
+                return;
+            }
+
             $product_id = (int) ($data['product-id'] ?? 0);
             $product_variation_id = (int) ($data['product-variation-id'] ?? 0);
             $product_quantity = (int) ($data['product-quantity'] ?? 0);
@@ -361,7 +450,7 @@ if (function_exists('WC')) {
             $inserted_date = (new DateTimeImmutable(datetime: 'now', timezone: wp_timezone()))->format('Y-m-d H:i:s');
 
             // Send training confirmation per email
-            send_training_confirmation_email(product_id: $product_id, customer_email: $customer_email, customer_name: $customer_name, product_variation_own_portafilter_machine: $product_variation_own_portafilter_machine, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, product_quantity: $product_quantity, language: $browsing_language);
+            send_training_confirmation_email(product_id: $product_id, customer_email: $customer_email, customer_name: $customer_name, product_variation_own_portafilter_machine: $product_variation_own_portafilter_machine, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, product_quantity: $product_quantity, language: $browsing_language, order_notes: $customer_order_notes);
 
             // Reduce stock
             reduce_variation_stock(variation_id: $product_variation_id, quantity: $product_quantity);
@@ -429,7 +518,7 @@ if (function_exists('WC')) {
                 continue; // Skip this product if it's not in the specified list
             }
 
-            $product_name = wc_get_product($product_id)?->get_name() ?? $product->get_name();
+            $product_name = (wc_get_product($product_id) ?: $product)->get_name();
             $product_quantity = (int) $item->get_quantity();
 
             // Initialize variables for variation attributes
@@ -471,7 +560,7 @@ if (function_exists('WC')) {
 
             // Send training confirmation per email
             if (!$send_training_confirmation_email_skip) {
-                send_training_confirmation_email(product_id: $product_id, customer_email: $customer_email, customer_name: $customer_name, product_variation_own_portafilter_machine: $product_variation_own_portafilter_machine, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, product_quantity: $product_quantity, language: pll_get_post_language($product_id, 'slug') ?: 'en');
+                send_training_confirmation_email(product_id: $product_id, customer_email: $customer_email, customer_name: $customer_name, product_variation_own_portafilter_machine: $product_variation_own_portafilter_machine, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, product_quantity: $product_quantity, language: (function_exists('pll_get_post_language') ? pll_get_post_language($product_id, 'slug') : '') ?: 'en');
             }
 
             // Prepare data for Google Sheets (normalise to English)
@@ -500,9 +589,9 @@ if (function_exists('WC')) {
     function send_to_google_sheets(array $data_array): void
     {
 
-        // Check if constant is defined
-        if (!defined('GOOGLE_APPS_SCRIPT_GIFT_CARD')) {
-            error_log('GOOGLE_APPS_SCRIPT_GIFT_CARD constant is not defined');
+        // Check if constants are defined
+        if (!defined('GOOGLE_APPS_SCRIPT_GIFT_CARD') || !defined('GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET')) {
+            error_log('GOOGLE_APPS_SCRIPT_GIFT_CARD or GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET constant is not defined');
             return;
         }
 
@@ -522,7 +611,8 @@ if (function_exists('WC')) {
                 'customer_name' => $data_array[8],
                 'customer_email' => $data_array[9],
                 'customer_phone' => $data_array[10],
-                'customer_order_notes' => $data_array[11]
+                'customer_order_notes' => $data_array[11],
+                'secret' => GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET,
             ], JSON_THROW_ON_ERROR),
             'headers' => [
                 'Content-Type' => 'application/json'
@@ -531,6 +621,8 @@ if (function_exists('WC')) {
 
         if (is_wp_error($response)) {
             error_log('Error sending data to Google Apps Script: ' . $response->get_error_message());
+        } elseif (trim(wp_remote_retrieve_body($response)) !== 'Success') {
+            error_log('Google Apps Script did not accept the data: ' . wp_remote_retrieve_body($response));
         }
     }
 
@@ -561,10 +653,15 @@ if (function_exists('WC')) {
                 'de' => 'Vielen Dank für deine Buchung',
             ],
             'body' => [
-                'en' => 'Hello ' . $customer_name . ',<br><br>You have successfully registered for the following training:<br><br><strong>Training:</strong> ' . (!empty($product_variation_own_portafilter_machine) ? $product_name . ' (Own portafilter machine: ' . $product_variation_own_portafilter_machine . ')' : $product_name) . '<br>' . '<strong>Date:</strong> ' . DateTimeImmutable::createFromFormat(format: 'Y-m-d', datetime: $product_variation_appointment_date, timezone: wp_timezone())->format(get_option(option: 'date_format')) . '<br><strong>Time:</strong> ' . $product_variation_appointment_time . '<br><strong>Quantity:</strong> ' . $product_quantity . '<br><strong>Location:</strong> ' . $product_training_location . (!empty($order_notes) ? '<br><strong>Notes:</strong> ' . esc_html($order_notes) : '') . ($product_variation_own_portafilter_machine === 'Mit' ? '<br><br><strong>Important:</strong> Please remember to bring your grinder and tamper!<br>' : '') . '<br><br><a href="' . get_permalink($product_id) . '">Product information and legal notice</a><br><br>Thank you for registering!',
-                'de' => 'Hallo ' . $customer_name . ',<br><br>Du hast dich erfolgreich für das folgende Training angemeldet:<br><br><strong>Training:</strong> ' . (!empty($product_variation_own_portafilter_machine) ? $product_name . ' (Eigene Siebträgermaschine: ' . $product_variation_own_portafilter_machine . ')' : $product_name) . '<br>' . '<strong>Datum:</strong> ' . DateTimeImmutable::createFromFormat(format: 'Y-m-d', datetime: $product_variation_appointment_date, timezone: wp_timezone())->format(get_option(option: 'date_format')) . '<br><strong>Uhrzeit:</strong> ' . $product_variation_appointment_time . '<br><strong>Menge:</strong> ' . $product_quantity . '<br><strong>Ort:</strong> ' . $product_training_location . (!empty($order_notes) ? '<br><strong>Hinweise:</strong> ' . esc_html($order_notes) : '') . ($product_variation_own_portafilter_machine === 'Mit' ? '<br><br><strong>Wichtig:</strong> Bitte bringe unbedingt deine Mühle und deinen Tamper mit!<br>' : '') . '<br><br><a href="' . get_permalink($product_id) . '">Produktinformationen und rechtliche Hinweise</a><br><br>Vielen Dank für deine Anmeldung!',
+                'en' => 'Hello ' . esc_html($customer_name) . ',<br><br>You have successfully registered for the following training:<br><br><strong>Training:</strong> ' . (!empty($product_variation_own_portafilter_machine) ? $product_name . ' (Own portafilter machine: ' . esc_html($product_variation_own_portafilter_machine) . ')' : $product_name) . '<br>' . '<strong>Date:</strong> ' . DateTimeImmutable::createFromFormat(format: 'Y-m-d', datetime: $product_variation_appointment_date, timezone: wp_timezone())->format(get_option(option: 'date_format')) . '<br><strong>Time:</strong> ' . esc_html($product_variation_appointment_time) . '<br><strong>Quantity:</strong> ' . $product_quantity . '<br><strong>Location:</strong> ' . $product_training_location . (!empty($order_notes) ? '<br><strong>Notes:</strong> ' . esc_html($order_notes) : '') . ($product_variation_own_portafilter_machine === 'Mit' ? '<br><br><strong>Important:</strong> Please remember to bring your grinder and tamper!<br>' : '') . '<br><br><a href="' . get_permalink($product_id) . '">Product information and legal notice</a><br><br>Thank you for registering!',
+                'de' => 'Hallo ' . esc_html($customer_name) . ',<br><br>Du hast dich erfolgreich für das folgende Training angemeldet:<br><br><strong>Training:</strong> ' . (!empty($product_variation_own_portafilter_machine) ? $product_name . ' (Eigene Siebträgermaschine: ' . esc_html($product_variation_own_portafilter_machine) . ')' : $product_name) . '<br>' . '<strong>Datum:</strong> ' . DateTimeImmutable::createFromFormat(format: 'Y-m-d', datetime: $product_variation_appointment_date, timezone: wp_timezone())->format(get_option(option: 'date_format')) . '<br><strong>Uhrzeit:</strong> ' . esc_html($product_variation_appointment_time) . '<br><strong>Menge:</strong> ' . $product_quantity . '<br><strong>Ort:</strong> ' . $product_training_location . (!empty($order_notes) ? '<br><strong>Hinweise:</strong> ' . esc_html($order_notes) : '') . ($product_variation_own_portafilter_machine === 'Mit' ? '<br><br><strong>Wichtig:</strong> Bitte bringe unbedingt deine Mühle und deinen Tamper mit!<br>' : '') . '<br><br><a href="' . get_permalink($product_id) . '">Produktinformationen und rechtliche Hinweise</a><br><br>Vielen Dank für deine Anmeldung!',
             ],
         ];
+
+        // Fall back to English for languages without texts
+        if (!isset($messages['subject'][$language])) {
+            $language = 'en';
+        }
 
         // Retrieve custom meta for training duration
         $product_training_duration_minutes = $product->get_meta('product_training_duration_minutes', true);
@@ -578,15 +675,16 @@ if (function_exists('WC')) {
         $ics_content = calendar_event_ics_generator(product_name: $product_name, product_training_location: $product_training_location, product_variation_appointment_date: $product_variation_appointment_date, product_variation_appointment_time: $product_variation_appointment_time, appointment_duration: $product_training_duration_minutes, calendar_notification: 2880, timezone: wp_timezone_string());
 
         // Create a unique temporary folder
-        $temp_folder = sys_get_temp_dir() . '/' . sanitize_title($product_name) . '-' . time();
-        mkdir($temp_folder);
+        $temp_folder = sys_get_temp_dir() . '/' . sanitize_title($product_name) . '-' . wp_generate_uuid4();
 
-        // Create the .ics file inside the unique temporary folder
+        // Create the .ics file inside the unique temporary folder and attach it to the email
         $ics_attachment = $temp_folder . '/' . sanitize_title($product_name) . '.ics';
-        file_put_contents($ics_attachment, $ics_content);
-
-        // Send the email with the named file as an attachment
-        $attachments = [$ics_attachment];
+        $attachments = [];
+        if (wp_mkdir_p($temp_folder) && file_put_contents($ics_attachment, $ics_content) !== false) {
+            $attachments = [$ics_attachment];
+        } else {
+            error_log('Could not create the .ics attachment in ' . $temp_folder);
+        }
 
         // Email headers
         $headers = [
@@ -594,15 +692,18 @@ if (function_exists('WC')) {
             'From: ' . get_option(option: 'woocommerce_email_from_name') . ' <' . get_option(option: 'woocommerce_email_from_address') . '>'
         ];
 
-        // Send email
-        $mailer = WC()->mailer();
-        $mailer->send(to: $customer_email, subject: $messages['subject'][$language], message: $mailer->wrap_message(email_heading: $messages['heading'][$language], message: $messages['body'][$language]), headers: $headers, attachments: $attachments);
-
-        // Remove the temporary file after sending
-        unlink($ics_attachment);
-
-        // Remove the temporary folder
-        rmdir($temp_folder);
+        // Send email, then remove the temporary file and folder (also if sending fails)
+        try {
+            $mailer = WC()->mailer();
+            $mailer->send(to: $customer_email, subject: $messages['subject'][$language], message: $mailer->wrap_message(email_heading: $messages['heading'][$language], message: $messages['body'][$language]), headers: $headers, attachments: $attachments);
+        } finally {
+            if (is_file($ics_attachment)) {
+                unlink($ics_attachment);
+            }
+            if (is_dir($temp_folder)) {
+                rmdir($temp_folder);
+            }
+        }
     }
 
 
@@ -610,41 +711,57 @@ if (function_exists('WC')) {
     function calendar_event_ics_generator(string $product_name, string $product_training_location, string $product_variation_appointment_date, string $product_variation_appointment_time, int $appointment_duration = 60, int $calendar_notification = 2880, string $timezone = 'UTC'): string
     {
 
-        // Define the start and end times for the event
+        // Escape text values (RFC 5545, section 3.3.11)
+        $escape = static fn (string $text): string => str_replace(['\\', ';', ',', "\r\n", "\n"], ['\\\\', '\;', '\,', '\n', '\n'], $text);
+
+        // Fold lines longer than 75 octets without splitting multibyte characters (RFC 5545, section 3.1)
+        $fold = static function (string $line): string {
+            $folded = '';
+            $limit = 75;
+            while (strlen($line) > $limit) {
+                $cut = $limit;
+                while ($cut > 0 && (ord($line[$cut]) & 0xC0) === 0x80) {
+                    $cut--;
+                }
+                $folded .= substr($line, 0, $cut) . "\r\n ";
+                $line = substr($line, $cut);
+                $limit = 74;
+            }
+            return $folded . $line;
+        };
+
+        // Define the start and end times for the event, converted to UTC (no VTIMEZONE definition needed)
         $start_time = new DateTimeImmutable(datetime: $product_variation_appointment_date . ' ' . $product_variation_appointment_time, timezone: new DateTimeZone($timezone));
-        $start_time_str = $start_time->format('Ymd\THis');
-
-        // Define the end time
         $end_time = $start_time->modify("+$appointment_duration minutes");
-        $end_time_str = $end_time->format('Ymd\THis');
-
-        // Set meeting notification
-        $calendar_notification_time = $start_time->modify('-' . $calendar_notification . ' minutes');
-        $calendar_notification_time_str = $calendar_notification_time->format('Ymd\THis');
+        $utc = new DateTimeZone('UTC');
 
         // ICS format content
-        $ics_content = "BEGIN:VCALENDAR\n";
-        $ics_content .= "VERSION:2.0\n";
-        $ics_content .= "METHOD:PUBLISH\n";
-        $ics_content .= "BEGIN:VEVENT\n";
-        $ics_content .= "UID:" . uniqid('', true) . "\n";
-        $ics_content .= "ORGANIZER;CN=" . get_option('blogname') . ":MAILTO:" . get_option(option: 'woocommerce_email_from_address') . "\n";
-        $ics_content .= "SUMMARY:{$product_name}\n";
-        $ics_content .= "DTSTART;TZID={$timezone}:{$start_time_str}\n";
-        $ics_content .= "DTEND;TZID={$timezone}:{$end_time_str}\n";
-        // $ics_content .= "DESCRIPTION:Course registration for {$product_name}\n";
-        $ics_content .= "LOCATION:{$product_training_location}\n";
-        $ics_content .= "STATUS:CONFIRMED\n";
-        $ics_content .= "SEQUENCE:0\n";
-        $ics_content .= "BEGIN:VALARM\n";
-        $ics_content .= "TRIGGER;TZID={$timezone}:{$calendar_notification_time_str}\n";
-        $ics_content .= "ACTION:DISPLAY\n";
-        $ics_content .= "DESCRIPTION:Reminder\n";
-        $ics_content .= "END:VALARM\n";
-        $ics_content .= "END:VEVENT\n";
-        $ics_content .= "END:VCALENDAR";
+        $ics_lines = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//WordPress//Training Booking//EN',
+            'METHOD:PUBLISH',
+            'BEGIN:VEVENT',
+            'UID:' . wp_generate_uuid4(),
+            'DTSTAMP:' . gmdate('Ymd\THis\Z'),
+            'ORGANIZER;CN="' . str_replace('"', '', get_option('blogname')) . '":mailto:' . get_option(option: 'woocommerce_email_from_address'),
+            'SUMMARY:' . $escape($product_name),
+            'DTSTART:' . $start_time->setTimezone($utc)->format('Ymd\THis\Z'),
+            'DTEND:' . $end_time->setTimezone($utc)->format('Ymd\THis\Z'),
+            // 'DESCRIPTION:' . $escape("Course registration for {$product_name}"),
+            'LOCATION:' . $escape($product_training_location),
+            'STATUS:CONFIRMED',
+            'SEQUENCE:0',
+            'BEGIN:VALARM',
+            'TRIGGER:-PT' . $calendar_notification . 'M',
+            'ACTION:DISPLAY',
+            'DESCRIPTION:Reminder',
+            'END:VALARM',
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ];
 
-        return $ics_content;
+        return implode("\r\n", array_map($fold, $ics_lines)) . "\r\n";
     }
 
 
@@ -751,11 +868,13 @@ if (function_exists('WC')) {
 
     function get_all_order_ids_from_google_sheets(): array|false
     {
-        if (!defined('GOOGLE_APPS_SCRIPT_GIFT_CARD')) {
+        if (!defined('GOOGLE_APPS_SCRIPT_GIFT_CARD') || !defined('GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET')) {
+            error_log('GOOGLE_APPS_SCRIPT_GIFT_CARD or GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET constant is not defined');
             return false;
         }
 
         $url = add_query_arg('action', 'getAllOrderNumbers', GOOGLE_APPS_SCRIPT_GIFT_CARD);
+        $url = add_query_arg('secret', rawurlencode(GOOGLE_APPS_SCRIPT_GIFT_CARD_SECRET), $url);
         $response = wp_remote_get($url, ['timeout' => 30]);
 
         if (is_wp_error($response)) {

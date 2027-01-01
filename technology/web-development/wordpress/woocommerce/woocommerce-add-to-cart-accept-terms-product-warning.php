@@ -80,7 +80,7 @@ if (function_exists('WC') && !is_admin()) {
                             <div class="product-terms-checkbox">
                                 <label>
                                     <input type="checkbox" name="checkbox_product_warning" id="checkbox_product_warning" />
-                                    <span style="line-height: 20px;"><?php echo esc_js($messages['product-warning-checkbox'][$browsing_language] ?? ''); ?></span>
+                                    <span style="line-height: 20px;"><?php echo esc_js($messages['product-warning-checkbox'][$browsing_language] ?? array_first($messages['product-warning-checkbox'])); ?></span>
                                 </label>
                             </div>
                         `;
@@ -106,7 +106,7 @@ if (function_exists('WC') && !is_admin()) {
                     $("form.variations_form").on("submit", function(event) {
                         if ($('#checkbox_product_warning').length && !$('#checkbox_product_warning').prop('checked')) {
                             event.preventDefault();
-                            const message = '<?php echo esc_js($messages['product-warning-error'][$browsing_language] ?? ''); ?>';
+                            const message = '<?php echo esc_js($messages['product-warning-error'][$browsing_language] ?? array_first($messages['product-warning-error'])); ?>';
                             if (!$('.woocommerce-error').length) {
                                 $('.woocommerce-notices-wrapper').first().append('<ul class="woocommerce-error" role="alert"><li>' + message + '</li></ul>');
                             }
@@ -118,5 +118,43 @@ if (function_exists('WC') && !is_admin()) {
             </script>
             <?php
         }
+    }
+
+    // Server-side enforcement of the consent checkbox
+    add_filter(hook_name: 'woocommerce_add_to_cart_validation', callback: 'woocommerce_validate_terms_checkbox_product_warning', priority: 10, accepted_args: 4);
+
+    function woocommerce_validate_terms_checkbox_product_warning(bool $passed, int $product_id, int $quantity, $variation_id = ''): bool
+    {
+        if (!$variation_id || isset($_POST['checkbox_product_warning'])) {
+            return $passed;
+        }
+
+        $variation = wc_get_product($variation_id);
+
+        if (!$variation instanceof WC_Product_Variation) {
+            return $passed;
+        }
+
+        // Same condition as the JS (variation.attributes["attribute_pa_coffee-processing"])
+        $attributes_allowed = ["coffee-processing-green-coffee-de", "coffee-processing-green-coffee-en"];
+        $attribute_value = $variation->get_attributes()['pa_coffee-processing'] ?? '';
+
+        if (!in_array($attribute_value, $attributes_allowed, true)) {
+            return $passed;
+        }
+
+        $messages = [
+            'product-warning-error' => [
+                'en' => 'You must agree with the terms to proceed.',
+                'de' => 'Du musst mit den Bedingungen einverstanden sein, um fortzufahren.',
+            ],
+        ];
+
+        // Get current language (Polylang/WPML)
+        $browsing_language = defined('ICL_LANGUAGE_CODE') ? ICL_LANGUAGE_CODE : 'en';
+
+        wc_add_notice($messages['product-warning-error'][$browsing_language] ?? array_first($messages['product-warning-error']), 'error');
+
+        return false;
     }
 }

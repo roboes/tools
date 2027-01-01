@@ -127,6 +127,7 @@ function Update-SharePointLibraryFields {
                 Id = $item.Id
                 Values = $needsUpdate
                 FileLeafRef = $item.FieldValues["FileLeafRef"]
+                CurrentValues = $item.FieldValues
             }
         }
 
@@ -156,7 +157,7 @@ function Update-SharePointLibraryFields {
             foreach ($updateItem in $batchItems) {
                 foreach ($fieldName in $updateItem.Values.Keys) {
                     # Queuing updates
-                    $currentLabel = $item.FieldValues[$fieldName]
+                    $currentLabel = $updateItem.CurrentValues[$fieldName]
                     $updatedLabel = $updateItem.Values[$fieldName]
                     Write-Host "$($updateItem.Id) - '$($updateItem.FileLeafRef)': '$fieldName' updated from '$currentLabel' to '$updatedLabel'" -ForegroundColor Green
                     Set-PnPListItem -List $library -Identity $updateItem.Id -Values @{$fieldName = $updateItem.Values[$fieldName]} -Batch $batch -UpdateType UpdateOverwriteVersion

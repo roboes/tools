@@ -64,4 +64,15 @@ if (function_exists('WC') && !is_admin()) {
 
         return $passed;
     }, priority: 10, accepted_args: 4);
+
+    // Validate cart contents (also covers Cart block/Store API quantity updates)
+    add_action(hook_name: 'woocommerce_check_cart_items', callback: function () use ($weight_limit, $browsing_language): void {
+        if (!WC()->cart) {
+            return;
+        }
+
+        if ((float) WC()->cart->get_cart_contents_weight() > $weight_limit) {
+            wc_add_notice(get_weight_error_message($weight_limit, $browsing_language), 'error');
+        }
+    }, priority: 10, accepted_args: 0);
 }

@@ -18,10 +18,18 @@ if (function_exists('WC') && !is_admin()) {
     // Modify available variations (handles large variation sets)
     add_filter(hook_name: 'woocommerce_available_variation', callback: 'hide_unavailable_variations', priority: 10, accepted_args: 3);
 
+    // Make past-dated variations non-purchasable (hiding alone is display-only)
+    add_filter(hook_name: 'woocommerce_variation_is_purchasable', callback: static function (bool $purchasable, WC_Product_Variation $variation): bool {
+        return $purchasable && !variation_has_past_date($variation);
+    }, priority: 10, accepted_args: 2);
+
     function hide_unavailable_variations(array|false $variation_data, WC_Product_Variable $product, WC_Product_Variation $variation): array|false
     {
 
-        if (!is_product()) {
+        // is_product() is false during the "wc-ajax=get_variation" request (large variation sets)
+        $is_get_variation_ajax = wp_doing_ajax() && sanitize_key(wp_unslash($_GET['wc-ajax'] ?? '')) === 'get_variation';
+
+        if (!is_product() && !$is_get_variation_ajax) {
             return $variation_data;
         }
 
@@ -30,6 +38,16 @@ if (function_exists('WC') && !is_admin()) {
             return false;
         }
 
+        // Completely hide variation if the date is in the past
+        if (variation_has_past_date($variation)) {
+            return false;
+        }
+
+        return $variation_data;
+    }
+
+    function variation_has_past_date(WC_Product_Variation $variation): bool
+    {
         // Setup: Check for 'Termin' attribute
         $attribute_value = $variation->get_attribute(attribute: 'Termin');
 
@@ -40,13 +58,12 @@ if (function_exists('WC') && !is_admin()) {
             if (preg_match(pattern: '/^\d{2}\.\d{2}\.\d{4}$/', subject: $term_date_string)) {
                 $term_date = DateTimeImmutable::createFromFormat(format: 'd.m.Y', datetime: $term_date_string, timezone: wp_timezone());
                 $current_datetime = new DateTimeImmutable(datetime: 'now', timezone: wp_timezone());
-                // Completely hide variation if the date is in the past
                 if ($term_date && $term_date < $current_datetime) {
-                    return false;
+                    return true;
                 }
             }
         }
-        return $variation_data;
+        return false;
     }
 
 }

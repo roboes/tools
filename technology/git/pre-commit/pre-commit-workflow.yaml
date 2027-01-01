@@ -7,13 +7,15 @@ on:
   pull_request:
 
   push:
-    branches: ['*']
+    branches: ['**']
 
 permissions:
   contents: read
 
 jobs:
   pre-commit:
+    # Skip pull requests from branches of this repository, as these are already checked on push
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-slim
 
     steps:
@@ -26,9 +28,14 @@ jobs:
           python-version: '3.x'
           # cache: 'pip'
 
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
+      - name: Install pre-commit
+        run: python -m pip install pre-commit
 
-      - name: Pre-commit action - https://github.com/pre-commit/action
-        uses: pre-commit/action@v3.0.1
+      - name: Cache pre-commit environments - https://github.com/actions/cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-3|${{ env.pythonLocation }}|${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Run pre-commit
+        run: pre-commit run --show-diff-on-failure --color=always --all-files

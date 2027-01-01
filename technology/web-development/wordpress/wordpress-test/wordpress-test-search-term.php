@@ -42,6 +42,9 @@ function search_pages_for_terms($search_terms, $languages = [])
         $results = array_merge($results, $term_results);
     }
 
+    // Remove duplicates (posts matching multiple search terms)
+    $results = array_values(array_column($results, null, 'ID'));
+
     // Check if there are any results before proceeding
     if (! empty($results)) {
         // Sort the results by page ID
@@ -82,7 +85,7 @@ function search_pages_for_terms($search_terms, $languages = [])
 
                     // Find occurrences of the search term in the stripped content
                     $matches = [];
-                    preg_match_all("/$search_term/", $page_content, $matches, PREG_OFFSET_CAPTURE);
+                    preg_match_all('/' . preg_quote($search_term, '/') . '/', $page_content, $matches, PREG_OFFSET_CAPTURE);
 
                     // Check if there are any matches
                     if (!empty($matches[0])) {

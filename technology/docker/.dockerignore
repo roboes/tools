@@ -1,0 +1,8 @@
+## Dockerignore
+# Save this file next to the Dockerfile to keep these files out of the image (COPY . /app)
+
+.git
+.github
+**/__pycache__
+**/*.pyc
+.venv

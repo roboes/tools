@@ -27,10 +27,14 @@ function setScriptProperties() {
   Logger.log('Script properties set.');
 }
 */
-// - Deploy as web app:
+// - Deploy as web app (required, called by order-direct-form.html):
 //   Deploy → New deployment → Web app
 //   Execute as: Me | Who has access: Anyone
 //   Copy the web app URL → paste into order-direct-form.html → options.scriptUrl
+//   After code changes: Deploy → Manage deployments → Edit → Version: New version (the web app URL stays the same)
+//
+// - Triggers
+//   None (the order form calls the web app)
 
 // ======
 // Config
@@ -65,6 +69,21 @@ function getGmailIdentity() {
   } catch (e) {
     return { name: config.store_shop_name, signature: '' };
   }
+}
+
+/** Escapes user input before it is inserted into HTML email bodies. */
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Prefixes text that Google Sheets would interpret as a formula (=, +, -, @) with an apostrophe, so it is stored as plain text. */
+function sheetText(value) {
+  return typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
 }
 
 function jsonResponse(obj) {
@@ -262,19 +281,19 @@ function appendOrderToSheet(data) {
 
   sheet.appendRow([
     new Date(),
-    legalName,
-    data.email,
+    sheetText(legalName),
+    sheetText(data.email),
     "'" + data.phone,
-    productsSummary,
+    sheetText(productsSummary),
     data.pickup ? 'Ja' : 'Nein',
-    data.pickup ? data.pickupDate : '',
-    data.pickup ? data.pickupTime : '',
-    !data.pickup ? data.deliveryAddress : '',
-    !data.pickup ? data.deliveryNumber : '',
-    !data.pickup ? data.deliveryPostCode : '',
-    !data.pickup ? data.deliveryCity : '',
-    !data.pickup ? data.deliveryCountry : '',
-    data.notes || '',
+    data.pickup ? sheetText(data.pickupDate) : '',
+    data.pickup ? sheetText(data.pickupTime) : '',
+    !data.pickup ? sheetText(data.deliveryAddress) : '',
+    !data.pickup ? sheetText(data.deliveryNumber) : '',
+    !data.pickup ? sheetText(data.deliveryPostCode) : '',
+    !data.pickup ? sheetText(data.deliveryCity) : '',
+    !data.pickup ? sheetText(data.deliveryCountry) : '',
+    sheetText(data.notes || ''),
     'Ausstehend', // Rechnung (Invoice)
     'Neu',
   ]);
@@ -289,7 +308,7 @@ function buildProductListHtml(items) {
   return items
     .map((i) => {
       const variant = buildVariantLabel(i.attributes);
-      return `- ${i.quantity}x ${i.name}${variant ? ` (${variant})` : ''}`;
+      return `- ${escapeHtml(i.quantity)}x ${escapeHtml(i.name)}${variant ? ` (${escapeHtml(variant)})` : ''}`;
     })
     .join('<br>');
 }
@@ -297,18 +316,19 @@ function buildProductListHtml(items) {
 /** Builds a logistics summary line for the shop manager email (always German). */
 function buildLogisticsManager(data) {
   return data.pickup
-    ? `Abholung am ${formatDate(data.pickupDate, 'de')} um ${data.pickupTime} Uhr`
-    : `Lieferung an: ${data.deliveryAddress} ${data.deliveryNumber}, ${data.deliveryPostCode} ${data.deliveryCity}, ${data.deliveryCountry}`;
+    ? `Abholung am ${escapeHtml(formatDate(data.pickupDate, 'de'))} um ${escapeHtml(data.pickupTime)} Uhr`
+    : `Lieferung an: ${escapeHtml(data.deliveryAddress)} ${escapeHtml(data.deliveryNumber)}, ${escapeHtml(data.deliveryPostCode)} ${escapeHtml(data.deliveryCity)}, ${escapeHtml(data.deliveryCountry)}`;
 }
 
 /** Builds a logistics summary for the customer email (language-aware). */
 function buildLogisticsCustomer(data, lang) {
   const isEn = lang === 'en';
-  const formattedDate = formatDate(data.pickupDate, lang);
+  const formattedDate = escapeHtml(formatDate(data.pickupDate, lang));
+  const pickupTime = escapeHtml(data.pickupTime);
   if (data.pickup) {
-    return isEn ? `Pickup scheduled: ${formattedDate} at ${data.pickupTime}` : `Vereinbarte Abholung: ${formattedDate} um ${data.pickupTime} Uhr`;
+    return isEn ? `Pickup scheduled: ${formattedDate} at ${pickupTime}` : `Vereinbarte Abholung: ${formattedDate} um ${pickupTime} Uhr`;
   }
-  const addr = `${data.deliveryAddress} ${data.deliveryNumber}<br>${data.deliveryPostCode} ${data.deliveryCity}<br>${data.deliveryCountry}`;
+  const addr = `${escapeHtml(data.deliveryAddress)} ${escapeHtml(data.deliveryNumber)}<br>${escapeHtml(data.deliveryPostCode)} ${escapeHtml(data.deliveryCity)}<br>${escapeHtml(data.deliveryCountry)}`;
   return isEn ? `Delivery address:<br>${addr}` : `Lieferadresse:<br>${addr}`;
 }
 
@@ -322,12 +342,12 @@ function sendCustomerEmail(data) {
 
   const productList = buildProductListHtml(data.items);
   const logistics = buildLogisticsCustomer(data, lang);
-  const notesLine = data.notes ? (isEn ? `<br><br>Notes: ${data.notes}` : `<br><br>Anmerkungen: ${data.notes}`) : '';
+  const notesLine = data.notes ? (isEn ? `<br><br>Notes: ${escapeHtml(data.notes)}` : `<br><br>Anmerkungen: ${escapeHtml(data.notes)}`) : '';
   const fallbackSignature = `${isEn ? 'Best regards' : 'Viele Grüße'},<br>${config.store_shop_name}<br>${config.woocommerce_site_url}`;
 
   const body = isEn
-    ? `Hi ${data.name},<br><br>thank you for your order! Here is your summary:<br><br>${productList}<br><br>${logistics}${notesLine}<br><br>We will be in touch shortly to confirm your order.<br><br>${signature || fallbackSignature}`
-    : `Hallo ${data.name},<br><br>vielen Dank für deine Bestellung! Hier ist deine Zusammenfassung:<br><br>${productList}<br><br>${logistics}${notesLine}<br><br>${signature || fallbackSignature}`;
+    ? `Hi ${escapeHtml(data.name)},<br><br>thank you for your order! Here is your summary:<br><br>${productList}<br><br>${logistics}${notesLine}<br><br>We will be in touch shortly to confirm your order.<br><br>${signature || fallbackSignature}`
+    : `Hallo ${escapeHtml(data.name)},<br><br>vielen Dank für deine Bestellung! Hier ist deine Zusammenfassung:<br><br>${productList}<br><br>${logistics}${notesLine}<br><br>${signature || fallbackSignature}`;
 
   GmailApp.sendEmail(data.email, isEn ? `${config.store_shop_name} - Order Confirmation` : `${config.store_shop_name} - Bestellbestätigung`, '', { name: senderName, htmlBody: body });
 }
@@ -344,12 +364,12 @@ function sendShopManagerEmail(data) {
 
   const body = `
   Neue Bestellung eingegangen!<br><br>
-  Kunde: ${customerId}<br>
-  E-Mail: ${data.email}<br>
-  Telefon: ${data.phone}<br><br>
+  Kunde: ${escapeHtml(customerId)}<br>
+  E-Mail: ${escapeHtml(data.email)}<br>
+  Telefon: ${escapeHtml(data.phone)}<br><br>
   Bestellte Produkte:<br>
   ${productList}<br><br>
-  Logistik: ${logistics}${data.notes ? '<br>Kundennotiz: ' + data.notes : ''}<br><br>
+  Logistik: ${logistics}${data.notes ? '<br>Kundennotiz: ' + escapeHtml(data.notes) : ''}<br><br>
   Eingereicht über das Online-Bestellformular
   `;
 

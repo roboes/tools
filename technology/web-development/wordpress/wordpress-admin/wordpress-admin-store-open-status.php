@@ -1,10 +1,85 @@
 <?php
 
-// WordPress Admin - Store open status
-// Last update: 2026-09-13
+// WordPress Admin - Store open status (using REST API)
+// Last update: 2027-01-01
 
 
-add_shortcode(tag: 'wordpress_admin_store_open_status', callback: 'store_hours_shortcode');
+add_action(hook_name: 'rest_api_init', callback: 'register_store_hours_endpoint', priority: 10, accepted_args: 1);
+
+if (!is_admin()) {
+    add_shortcode(tag: 'wordpress_admin_store_open_status', callback: 'store_hours_shortcode');
+}
+
+function register_store_hours_endpoint(): void
+{
+    register_rest_route('store/v1', '/hours', [
+        'methods' => 'GET',
+        'callback' => 'get_store_hours_rest',
+        'permission_callback' => '__return_true',
+        'args' => [
+            'lang' => [
+                'required' => false,
+                'default' => 'en',
+                'sanitize_callback' => 'sanitize_text_field',
+            ],
+        ],
+    ]);
+}
+
+function store_hours_shortcode(): string
+{
+    static $instance = 0;
+    $instance++;
+    $unique_id = 'store-hours-container-' . $instance;
+
+    // Get current language (Polylang/WPML)
+    $browsing_language = defined('ICL_LANGUAGE_CODE') ? ICL_LANGUAGE_CODE : 'en';
+
+    // Add cache-busting timestamp parameter (JSON-encoded for use as JS string, esc_url() would turn & into &#038;)
+    $rest_url = wp_json_encode(esc_url_raw(add_query_arg([
+        'lang' => $browsing_language,
+        '_' => time(),
+    ], rest_url('store/v1/hours'))));
+
+    // The shortcode can appear several times on a page (e.g. body and footer): only the first script runs the request and fills all containers
+    return sprintf(
+        '<div id="%1$s" class="store-hours-container"></div>
+        <script type="text/javascript">
+            (function() {
+                // Plain JavaScript (no jQuery dependency, works if jQuery is deferred/delayed)
+                function loadStoreHours() {
+                    if (window.storeHoursRequest) {
+                        return;
+                    }
+                    var url = new URL(%2$s, window.location.href);
+                    url.searchParams.set("_", Date.now()); // Cache-busting per request
+                    window.storeHoursRequest = fetch(url, { cache: "no-store" })
+                        .then(function(response) {
+                            if (!response.ok) {
+                                throw new Error("HTTP " + response.status);
+                            }
+                            return response.json();
+                        })
+                        .then(function(data) {
+                            document.querySelectorAll(".store-hours-container").forEach(function(container) {
+                                container.innerHTML = data.message;
+                            });
+                        })
+                        .catch(function(error) {
+                            console.error("REST API Error:", error);
+                        });
+                }
+                if (document.readyState === "loading") {
+                    document.addEventListener("DOMContentLoaded", loadStoreHours);
+                } else {
+                    loadStoreHours();
+                }
+            })();
+        </script>',
+        esc_attr($unique_id),
+        $rest_url
+    );
+}
 
 function get_easter_sunday(int $year, DateTimeZone $timezone): DateTimeImmutable
 {
@@ -27,12 +102,8 @@ function get_easter_sunday(int $year, DateTimeZone $timezone): DateTimeImmutable
     return new DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day), $timezone);
 }
 
-function store_hours_shortcode(): string
+function get_store_hours_rest(WP_REST_Request $request): WP_REST_Response
 {
-    if (is_admin()) {
-        return '';
-    }
-
     // Settings
     $opening_hours = [
         'Monday' => ['10:00', '17:00'],
@@ -78,42 +149,47 @@ function store_hours_shortcode(): string
     $is_public_holiday = in_array($current_date_md, $public_holidays_fixed, true)
         || in_array($current_date, $public_holidays_movable, true);
 
-    // Get current language (Polylang/WPML)
-    $browsing_language = defined('ICL_LANGUAGE_CODE') ? ICL_LANGUAGE_CODE : 'en';
+    $browsing_language = filter_var($request->get_param('lang') ?: 'en', FILTER_DEFAULT, FILTER_THROW_ON_FAILURE);
 
     // Only call out "holiday" on a day the store would otherwise be open;
     // a holiday falling on an already-closed day (e.g. Sunday) just shows the normal closed status.
     if ($is_public_holiday && isset($opening_hours[$current_day_of_week])) {
-        return generate_message('holiday', $browsing_language);
-    }
-
-    if (in_array($current_date, $closed_days, true)) {
-        return generate_message('closed_date', $browsing_language);
-    }
-
-    if (in_array($current_date, $special_days, true)) {
-        return generate_message('special_event', $browsing_language);
-    }
-
-    if (isset($special_opening_hours[$current_date])) {
+        $message = generate_message('holiday', $browsing_language);
+    } elseif (in_array($current_date, $closed_days, true)) {
+        $message = generate_message('closed_date', $browsing_language);
+    } elseif (in_array($current_date, $special_days, true)) {
+        $message = generate_message('special_event', $browsing_language);
+    } elseif (isset($special_opening_hours[$current_date])) {
         [$start_time, $end_time] = $special_opening_hours[$current_date];
+        $message = get_status_for_hours($current_datetime, $start_time, $end_time, wp_timezone(), $browsing_language);
     } elseif (isset($opening_hours[$current_day_of_week])) {
         [$start_time, $end_time] = $opening_hours[$current_day_of_week];
+        $message = get_status_for_hours($current_datetime, $start_time, $end_time, wp_timezone(), $browsing_language);
     } else {
-        return generate_message('closed', $browsing_language);
+        $message = generate_message('closed', $browsing_language);
     }
 
-    $start_datetime = DateTimeImmutable::createFromFormat(format: 'H:i', datetime: $start_time, timezone: wp_timezone());
-    $end_datetime = DateTimeImmutable::createFromFormat(format: 'H:i', datetime: $end_time, timezone: wp_timezone());
+    // Return response with no-cache headers
+    $response = new WP_REST_Response(['message' => $message]);
+    $response->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    $response->header('Pragma', 'no-cache');
+    $response->header('Expires', 'Wed, 11 Jan 1984 05:00:00 GMT');
+
+    return $response;
+}
+
+function get_status_for_hours(DateTimeImmutable $current_datetime, string $start_time, string $end_time, DateTimeZone $timezone, string $language): string
+{
+    $start_datetime = DateTimeImmutable::createFromFormat(format: 'H:i', datetime: $start_time, timezone: $timezone);
+    $end_datetime = DateTimeImmutable::createFromFormat(format: 'H:i', datetime: $end_time, timezone: $timezone);
     $closing_soon_datetime = $end_datetime->modify('-1 hour');
 
-    // Determine store status based on current time
     if ($current_datetime >= $start_datetime && $current_datetime < $end_datetime) {
         $status = $current_datetime >= $closing_soon_datetime ? 'closing_soon' : 'open';
-        return generate_message($status, $browsing_language);
+        return generate_message(status: $status, language: $language);
     }
 
-    return generate_message('closed', $browsing_language);
+    return generate_message(status: 'closed', language: $language);
 }
 
 function generate_message(string $status, string $language): string
@@ -154,6 +230,6 @@ function generate_message(string $status, string $language): string
     return sprintf(
         '<span class="store-open-status" style="margin-right: 6px"><i class="fa-solid fa-circle" style="color: %s;"></i></span>%s',
         esc_attr($statuses[$status]['color']),
-        esc_html($statuses[$status][$language])
+        esc_html($statuses[$status][$language] ?? $statuses[$status]['en'])
     );
 }

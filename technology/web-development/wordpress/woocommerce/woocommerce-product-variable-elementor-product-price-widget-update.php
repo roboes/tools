@@ -35,7 +35,10 @@ if (function_exists('WC') && !is_admin()) {
             ?>
             <script type="text/javascript">
             jQuery(document).ready(function($) {
-                const priceContainer = $('.elementor-widget-woocommerce-product-price .elementor-widget-container p.price');
+                // Only the main product's widget (skip widgets inside loop/related/upsell/cross-sell containers)
+                const priceContainer = $('.elementor-widget-woocommerce-product-price .elementor-widget-container p.price').filter(function() {
+                    return !$(this).closest('.e-loop-item, .elementor-loop-container, ul.products, .related, .upsells, .cross-sells').length;
+                });
                 if (!priceContainer.length) return;
 
                 // Cache original price range

@@ -15,7 +15,7 @@ foreach ($products as $product) {
     // Handle inheritance for variations
     if ($type === 'variation' && empty($shipping_class)) {
         $parent = wc_get_product($product->get_parent_id());
-        $shipping_class = ($parent->get_shipping_class() ?: 'None') . ' (Inherited)';
+        $shipping_class = (($parent ? $parent->get_shipping_class() : '') ?: 'None') . ' (Inherited)';
     }
 
     // Default label for empty classes

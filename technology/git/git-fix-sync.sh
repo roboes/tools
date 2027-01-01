@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Git fix sync
 # Last update: 2026-07-10
 

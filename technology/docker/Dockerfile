@@ -32,13 +32,11 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
 COPY . /app
 
 
-# Create and install the schedule
+# Create and install the schedule (cron does not pass the container environment to jobs, so it is loaded from /etc/container-env.sh)
 RUN for t in "00 10" "00 17" "30 21"; do \
-		echo "$t * * * cd /app && /usr/local/bin/python app.py >> /proc/1/fd/1 2>> /proc/1/fd/2"; \
-	done > /etc/cron.d/app \
-	&& chmod 0644 /etc/cron.d/app \
-	&& crontab /etc/cron.d/app
+		echo "$t * * * . /etc/container-env.sh; cd /app && /usr/local/bin/python app.py >> /proc/1/fd/1 2>> /proc/1/fd/2"; \
+	done | crontab -
 
 
-# Command to execute cron job on container startup
-CMD ["cron", "-f"]
+# Command to save the container environment variables and execute cron job on container startup
+CMD ["sh", "-c", "export -p > /etc/container-env.sh && exec cron -f"]

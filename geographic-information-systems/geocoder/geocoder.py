@@ -34,6 +34,9 @@ reverse = RateLimiter(
     min_delay_seconds=(1 if geolocator.domain == 'nominatim.openstreetmap.org' else 0),
 )
 
+## Cache of successful geocode queries (avoids repeated requests for duplicate addresses)
+geocode_cache = {}
+
 
 ###########
 # Functions
@@ -109,37 +112,46 @@ def geocoder_query(*, df, row, query_type, foreign_territories_mapping=False):
     else:
         foreign_territories_mapping = {}
 
+    query = (
+        {
+            **(
+                {
+                    'countrycodes': foreign_territories_mapping.get(
+                        row['address_country_codes_filter'].lower(),
+                        row['address_country_codes_filter'],
+                    ),
+                }
+                if 'address_country_codes_filter' in df.columns and pd.notna(row['address_country_codes_filter']) and row['address_country_codes_filter'] != ''
+                else {}
+            ),
+            **({'country': row['address_country']} if 'address_country' in df.columns and pd.notna(row['address_country']) and row['address_country'] != '' else {}),
+            **({'state': row['address_state']} if 'address_state' in df.columns and pd.notna(row['address_state']) and row['address_state'] != '' else {}),
+            **({'county': row['address_county']} if 'address_county' in df.columns and pd.notna(row['address_county']) and row['address_county'] != '' else {}),
+            **({'city': row['address_city']} if 'address_city' in df.columns and pd.notna(row['address_city']) and row['address_city'] != '' else {}),
+            **({'postalcode': row['address_postal_code']} if 'address_postal_code' in df.columns and pd.notna(row['address_postal_code']) and row['address_postal_code'] != '' else {}),
+            **({'street': row['address_street']} if 'address_street' in df.columns and pd.notna(row['address_street']) and row['address_street'] != '' else {}),
+            **({'amenity': row['address_amenity']} if 'address_amenity' in df.columns and pd.notna(row['address_amenity']) and row['address_amenity'] != '' else {}),
+        }
+        if query_type == 'structured'
+        else row['address_location']
+    )
+
+    query_key = tuple(sorted(query.items())) if isinstance(query, dict) else query
+    if query_key in geocode_cache:
+        return geocode_cache[query_key]
+
     geolocation = geocode(
-        query=(
-            {
-                **(
-                    {
-                        'countrycodes': foreign_territories_mapping.get(
-                            row['address_country_codes_filter'].lower(),
-                            row['address_country_codes_filter'],
-                        ),
-                    }
-                    if 'address_country_codes_filter' in df.columns and pd.notna(row['address_country_codes_filter']) and row['address_country_codes_filter'] != ''
-                    else {}
-                ),
-                **({'country': row['address_country']} if 'address_country' in df.columns and pd.notna(row['address_country']) and row['address_country'] != '' else {}),
-                **({'state': row['address_state']} if 'address_state' in df.columns and pd.notna(row['address_state']) and row['address_state'] != '' else {}),
-                **({'county': row['address_county']} if 'address_county' in df.columns and pd.notna(row['address_county']) and row['address_county'] != '' else {}),
-                **({'city': row['address_city']} if 'address_city' in df.columns and pd.notna(row['address_city']) and row['address_city'] != '' else {}),
-                **({'postalcode': row['address_postal_code']} if 'address_postal_code' in df.columns and pd.notna(row['address_postal_code']) and row['address_postal_code'] != '' else {}),
-                **({'street': row['address_street']} if 'address_street' in df.columns and pd.notna(row['address_street']) and row['address_street'] != '' else {}),
-                **({'amenity': row['address_amenity']} if 'address_amenity' in df.columns and pd.notna(row['address_amenity']) and row['address_amenity'] != '' else {}),
-            }
-            if query_type == 'structured'
-            else row['address_location']
-        ),
+        query=query,
         exactly_one=True,
         addressdetails=True,
         extratags=False,
         namedetails=True,
         language='en',
-        timeout=None,
+        timeout=60,
     )
+
+    if geolocation is not None:
+        geocode_cache[query_key] = geolocation
 
     # Return objects
     if geolocation is not None:
@@ -218,7 +230,7 @@ def geocoder(
                         if pd.isna(row['location_geolocation']) and address_column in df_chunk.columns:
                             if pd.notna(row[address_column]):
                                 geolocation = geocoder_query(
-                                    df=df_chunk.drop(columns=address_columns[:i], errors='ignore'),
+                                    df=df_chunk.iloc[:0].drop(columns=address_columns[:i], errors='ignore'),
                                     row=row,
                                     query_type=query_type,
                                     foreign_territories_mapping=foreign_territories_mapping,
@@ -240,13 +252,6 @@ def geocoder(
                                 pass
 
                 elif query_type == 'free-form':
-                    row['location_geolocation'] = geocoder_query(
-                        df=df_chunk,
-                        row=row,
-                        query_type=query_type,
-                        foreign_territories_mapping=foreign_territories_mapping,
-                    )
-
                     geolocation = geocoder_query(
                         df=df_chunk,
                         row=row,
@@ -258,9 +263,9 @@ def geocoder(
                         df_chunk.at[index, 'location_geolocation'] = geolocation
                         df_chunk.at[index, 'geocoding_match_level'] = None
 
-                if fillna is not None:
-                    # Fill not found locations with value
-                    df_chunk['location_geolocation'] = df_chunk['location_geolocation'].fillna(value=fillna, axis=0)
+            if fillna is not None:
+                # Fill not found locations with value
+                df_chunk['location_geolocation'] = df_chunk['location_geolocation'].fillna(value=fillna, axis=0)
 
             # Concatenate DataFrames
             if not df_chunk.empty:
@@ -282,7 +287,7 @@ def geocoder(
                     if pd.isna(row['location_geolocation']) and address_column in df.columns:
                         if pd.notna(row[address_column]):
                             geolocation = geocoder_query(
-                                df=df.drop(columns=address_columns[:i], errors='ignore'),
+                                df=df.iloc[:0].drop(columns=address_columns[:i], errors='ignore'),
                                 row=row,
                                 query_type=query_type,
                                 foreign_territories_mapping=foreign_territories_mapping,
@@ -304,13 +309,6 @@ def geocoder(
                             pass
 
             elif query_type == 'free-form':
-                row['location_geolocation'] = geocoder_query(
-                    df=df,
-                    row=row,
-                    query_type=query_type,
-                    foreign_territories_mapping=foreign_territories_mapping,
-                )
-
                 geolocation = geocoder_query(
                     df=df,
                     row=row,
@@ -322,16 +320,16 @@ def geocoder(
                     df.at[index, 'location_geolocation'] = geolocation
                     df.at[index, 'geocoding_match_level'] = None
 
-            if fillna is not None:
-                # Fill not found locations with value
-                df['location_geolocation'] = df['location_geolocation'].fillna(value=fillna, axis=0)
+        if fillna is not None:
+            # Fill not found locations with value
+            df['location_geolocation'] = df['location_geolocation'].fillna(value=fillna, axis=0)
 
-            # Concatenate DataFrames
-            if not df.empty:
-                df_geolocation = df
+        # Concatenate DataFrames
+        if not df.empty:
+            df_geolocation = df
 
-            else:
-                df_geolocation = None
+        else:
+            df_geolocation = None
 
     # Execution time
     print(f'Execution time: {datetime.now().astimezone() - execution_start}')

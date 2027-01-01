@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Server Backup
 # Last update: 2026-10-18
 
@@ -24,14 +25,15 @@ settings_local_backup_directory="${HOME}/Downloads/virtualmin_backups"
 settings_files_to_skip=(
   "photos.website.com.tar.gz*"
 )
+# Pass the passphrase via environment variable (sshpass -e) so it is not visible in the process list
+export SSHPASS="${settings_vps_passphrase}"
 settings_vps_ssh_command=(
-  sshpass -P passphrase -p "${settings_vps_passphrase}" -v --
+  sshpass -P passphrase -e -v --
   ssh -i "${settings_vps_ssh_key}"
-  -o StrictHostKeyChecking=no
-  -o UserKnownHostsFile=/dev/null
+  -o StrictHostKeyChecking=accept-new
   -o "ProxyCommand=${settings_vps_cloudflared} access ssh --hostname ${settings_vps_host}"
 )
-settings_vps_rsync_e="sshpass -P passphrase -p \"${settings_vps_passphrase}\" -v -- ssh -i \"${settings_vps_ssh_key}\" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o \"ProxyCommand=${settings_vps_cloudflared} access ssh --hostname ${settings_vps_host}\""
+settings_vps_rsync_e="sshpass -P passphrase -e -v -- ssh -i \"${settings_vps_ssh_key}\" -o StrictHostKeyChecking=accept-new -o \"ProxyCommand=${settings_vps_cloudflared} access ssh --hostname ${settings_vps_host}\""
 
 
 # Functions

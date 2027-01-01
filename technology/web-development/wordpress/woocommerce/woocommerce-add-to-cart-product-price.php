@@ -9,7 +9,7 @@ if (function_exists('WC') && !is_admin()) {
 
     function woocommerce_add_to_cart_product_price(string $button_text, WC_Product $product): string
     {
-        if (!is_product()) {
+        if (!is_product() || $product->is_type('grouped')) {
             return $button_text;
         }
 

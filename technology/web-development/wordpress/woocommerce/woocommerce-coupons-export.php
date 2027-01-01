@@ -179,11 +179,11 @@ if (function_exists('WC') && is_admin()) {
                 if ($order) {
                     foreach ($order->get_items() as $item) {
                         $item_product_id = $item->get_variation_id() ?: $item->get_product_id();
-                        $coupon_data     = get_coupon_variation_validation($item_product_id);
+                        $coupon_data     = function_exists('get_coupon_variation_validation') ? get_coupon_variation_validation($item_product_id) : false;
                         if (!$coupon_data) {
                             continue;
                         }
-                        if (strtoupper($order->get_meta('_coupon_code_' . $coupon_data->config['meta_key_suffix'])) !== strtoupper($coupon_code)) {
+                        if (strtoupper($item->get_meta('_coupon_code') ?: $order->get_meta('_coupon_code_' . $coupon_data->config['meta_key_suffix'])) !== strtoupper($coupon_code)) {
                             continue;
                         }
                         $taxes = $item->get_taxes();

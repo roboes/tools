@@ -35,7 +35,7 @@ if (class_exists('\Elementor\Plugin')) {
 
                 setTimeout(function() {
                     const filterElement = document.querySelector(`button[data-filter="${filterValue}"]`);
-                    if (filterElement?.getAttribute('aria-pressed') !== 'true') {
+                    if (filterElement && filterElement.getAttribute('aria-pressed') !== 'true') {
                         filterElement.click();
                     }
                 }, 100);
@@ -92,7 +92,10 @@ if (class_exists('\Elementor\Plugin')) {
 
                 // Click filter after scroll
                 setTimeout(() => {
-                    document.querySelector(`button[data-filter="${CSS.escape(filterValue)}"]`)?.click();
+                    const filterButton = document.querySelector(`button[data-filter="${CSS.escape(filterValue)}"]`);
+                    if (filterButton && filterButton.getAttribute('aria-pressed') !== 'true') {
+                        filterButton.click();
+                    }
                 }, 300); 
             }, 200);
         });

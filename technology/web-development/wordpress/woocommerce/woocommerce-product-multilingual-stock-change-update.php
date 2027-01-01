@@ -37,6 +37,8 @@ if (function_exists('WC')) {
 
     function multilingual_update_modified_date_on_stock_change(mixed $product): void
     {
+        global $wpdb;
+
         if (!$product instanceof WC_Product) {
             return;
         }
@@ -49,8 +51,9 @@ if (function_exists('WC')) {
             return;
         }
 
-        $modified_date_mysql = $source_post->post_modified;
-        $modified_date_gmt = $source_post->post_modified_gmt;
+        // Use the current time as the translations' modified date
+        $modified_date_mysql = current_time('mysql');
+        $modified_date_gmt = current_time('mysql', true);
 
         // Get product ID + all its translation IDs (Polylang/WPML compatible)
         $translated_ids = get_product_translation_ids($product_id);
@@ -58,11 +61,13 @@ if (function_exists('WC')) {
         // Update if it's a valid ID and NOT the current product
         foreach ($translated_ids as $translated_id) {
             if ($translated_id && $translated_id !== $product_id) {
-                wp_update_post([
-                    'ID' => $translated_id,
-                    'post_modified' => $modified_date_mysql,
-                    'post_modified_gmt' => $modified_date_gmt,
-                ]);
+                // Direct update: wp_update_post() would run kses/save_post hooks (e.g. during guest checkout)
+                $wpdb->update(
+                    $wpdb->posts,
+                    ['post_modified' => $modified_date_mysql, 'post_modified_gmt' => $modified_date_gmt],
+                    ['ID' => $translated_id]
+                );
+                clean_post_cache($translated_id);
             }
         }
     }

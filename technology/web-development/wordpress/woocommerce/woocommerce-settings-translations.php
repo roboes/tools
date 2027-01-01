@@ -63,6 +63,10 @@ if (function_exists('WC') && !is_admin()) {
     function translate_woocommerce_text($translated_text, $text, $domain)
     {
 
+        if ($domain !== 'woocommerce') {
+            return $translated_text;
+        }
+
         $browsing_language = defined('ICL_LANGUAGE_CODE') ? ICL_LANGUAGE_CODE : 'de';
 
         if ($browsing_language !== 'de') {

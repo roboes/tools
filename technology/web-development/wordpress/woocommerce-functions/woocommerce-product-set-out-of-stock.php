@@ -18,8 +18,15 @@ function function_product_set_out_of_stock_run()
             $products->the_post();
             $product = wc_get_product(get_the_ID());
             if ($product) {
-                $product->set_stock_status('outofstock');
-                $product->save();
+                // Stock status is recalculated on save for variable and stock-managed products (parent first, as variations can use the parent's stock)
+                $items = $product->is_type('variable') ? array_merge([$product], array_filter(array_map('wc_get_product', $product->get_children()))) : [$product];
+                foreach ($items as $item) {
+                    if ($item->get_manage_stock()) {
+                        $item->set_stock_quantity(0);
+                    }
+                    $item->set_stock_status('outofstock');
+                    $item->save();
+                }
             }
         }
         wp_reset_postdata();

@@ -38,6 +38,10 @@ use DVDoug\BoxPacker\Exception\NoBoxesAvailableException;
 
 if (function_exists('WC')) {
     add_action(hook_name: 'woocommerce_checkout_order_processed', callback: 'calculate_and_store_package_best_fit', priority: 10, accepted_args: 1);
+    // Block checkout (Store API) does not fire woocommerce_checkout_order_processed; recalculation is idempotent (meta is overwritten)
+    add_action(hook_name: 'woocommerce_store_api_checkout_order_processed', callback: function (WC_Order $order): void {
+        calculate_and_store_package_best_fit($order->get_id());
+    }, priority: 10, accepted_args: 1);
 
     if (is_admin()) {
         add_action(hook_name: 'woocommerce_admin_order_data_after_order_details', callback: 'display_custom_order_meta', priority: 10, accepted_args: 1);

@@ -14,7 +14,7 @@ if (function_exists('WC') && !is_admin()) {
         }
 
         // Get related product
-        $product_related = wc_get_related_products($product->get_id(), -1);
+        $product_related = wc_get_related_products($product->get_id(), 1000); // -1 would be capped by WooCommerce (queries limit + 10)
 
         // Return the count of the array
         return (string) count($product_related);

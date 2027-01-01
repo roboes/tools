@@ -99,7 +99,7 @@ async function dhlGeschaftskundenportalInvoicesDownload() {
             const invoiceDescription = descriptionCell.textContent.trim();
             const invoiceAmount = amountCell.textContent.trim();
 
-            const downloadButton = row.querySelector('td .svgIcon-pdf').closest('button');
+            const downloadButton = row.querySelector('td .svgIcon-pdf')?.closest('button');
             const buttonId = downloadButton ? downloadButton.id : null;
 
             data.push({
@@ -125,7 +125,7 @@ async function dhlGeschaftskundenportalInvoicesDownload() {
 
   return invoices.map((invoice) => ({
     json: {
-      date: invoice.dateText,
+      date: invoice.date,
       invoiceNumber: invoice.invoiceNumber,
       description: invoice.description,
       amount: invoice.amount,

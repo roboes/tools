@@ -71,9 +71,12 @@ if (function_exists('WC') && !is_admin()) {
                     let $quantity = $(this).siblings('.qty').add($(this).parent().find('input.qty')).first();
 
                     if ($quantity.length) {
-                        const val = parseFloat($quantity.val()) || 1;
+                        // Keep a minimum/value of 0 (e.g. grouped product children); an empty field starts at the minimum
+                        const parsedMin = parseFloat($quantity.attr('min'));
+                        const min = isNaN(parsedMin) ? 1 : parsedMin;
+                        const parsedVal = parseFloat($quantity.val());
+                        const val = isNaN(parsedVal) ? min : parsedVal;
                         const max = parseFloat($quantity.attr('max')) || 999;
-                        const min = parseFloat($quantity.attr('min')) || 1;
                         const step = parseFloat($quantity.attr('step')) || 1;
 
                         let newVal = $(this).hasClass('plus') ? Math.min(val + step, max) : Math.max(val - step, min);

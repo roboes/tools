@@ -14,7 +14,8 @@ function slug_rename($string, $date_rearrange = false)
     ];
 
     // Remove accents and special characters, and convert to lowercase
-    $string = iconv('UTF-8', 'ASCII//TRANSLIT', $string);
+    // remove_accents() first, as iconv() under the C locale turns umlauts into '?'
+    $string = iconv('UTF-8', 'ASCII//TRANSLIT', remove_accents($string));
 
     // Replace `/` with a space
     $string = str_replace('/', ' ', $string);
@@ -99,9 +100,13 @@ function woocommerce_product_sku_update_given_attribute_names($product_ids = [])
                 // Join the parts to form the new SKU
                 $new_sku = implode('-', $variation_sku_parts);
                 if ($variation->get_sku() !== $new_sku) {
-                    $variation->set_sku($new_sku);
-                    $variation->save();
-                    echo 'Updated SKU for Variation ID ' . $variation_id . ' to ' . $new_sku . '<br>';
+                    try {
+                        $variation->set_sku($new_sku);
+                        $variation->save();
+                        echo 'Updated SKU for Variation ID ' . $variation_id . ' to ' . $new_sku . '<br>';
+                    } catch (WC_Data_Exception $e) {
+                        echo 'Failed to update SKU for Variation ID ' . $variation_id . ' to ' . $new_sku . ': ' . $e->getMessage() . '<br>';
+                    }
                 }
             }
         }

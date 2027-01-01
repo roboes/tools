@@ -63,8 +63,8 @@ function image_converter_avif(bool $recursive = false, bool $force_all = true, i
         $dest_path = $path . '.avif';
 
         // Check if file exists, but skip it only if it's healthy OR if $replace_files is false.
-        // If the file exists but has 0 bytes, we force a re-run regardless.
-        if (file_exists($dest_path) && filesize($dest_path) > 0 && !$replace_files) {
+        // If the file exists but has 0 bytes, or the source is newer than the AVIF, we force a re-run regardless.
+        if (file_exists($dest_path) && filesize($dest_path) > 0 && filemtime($path) <= filemtime($dest_path) && !$replace_files) {
             continue;
         }
 
@@ -102,6 +102,7 @@ function image_converter_avif(bool $recursive = false, bool $force_all = true, i
 
             // Convert and write the file natively to disk
             $success = @imageavif(image: $image, file: $dest_path, quality: 70);
+            clearstatcache(true, $dest_path);
 
             if ($success && file_exists($dest_path) && filesize($dest_path) > 0) {
                 error_log("image_converter_avif: Converted {$dest_path}");

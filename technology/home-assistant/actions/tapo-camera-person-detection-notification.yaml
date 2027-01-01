@@ -1,6 +1,6 @@
 alias: 'Tapo Camera Person Detection Notification'
 description: 'Send a mobile notification when any Tapo camera detects a person'
-trigger:
+triggers:
   - trigger: state
     entity_id:
       - binary_sensor.terrace_1_tapo_c51a_person_detection
@@ -9,8 +9,8 @@ trigger:
     to: 'on'
     for:
       seconds: 2
-condition: []
-action:
+conditions: []
+actions:
   - action: notify.notify
     data:
       title: "Person detected - {{ trigger.to_state.attributes.friendly_name | replace(' Tapo', '') | replace(' Person Detection', '') }}"

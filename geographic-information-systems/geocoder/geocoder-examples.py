@@ -16,7 +16,7 @@ globals().clear()
 # Import packages
 import os
 import sys
-from importlib.util import spec_from_file_location
+from importlib.util import module_from_spec, spec_from_file_location
 
 import overpy
 import pandas as pd
@@ -26,7 +26,7 @@ from geopy.geocoders import Nominatim
 # Import custom packages
 sys.dont_write_bytecode = True
 
-geocoder_functions = spec_from_file_location(
+geocoder_functions_spec = spec_from_file_location(
     name='geocoder_functions',
     location=os.path.join(
         os.path.expanduser('~'),
@@ -35,14 +35,19 @@ geocoder_functions = spec_from_file_location(
         'geocoder',
         'geocoder.py',
     ),
-).loader.load_module()
+)
+if geocoder_functions_spec is None or geocoder_functions_spec.loader is None:
+    raise ImportError('Could not load geocoder.py')
+
+geocoder_functions = module_from_spec(geocoder_functions_spec)
+geocoder_functions_spec.loader.exec_module(geocoder_functions)
 
 df_concatenate = geocoder_functions.df_concatenate
 geocoder = geocoder_functions.geocoder
 geocoder_location_columns = geocoder_functions.geocoder_location_columns
 
 # Delete objects
-del spec_from_file_location, geocoder_functions
+del geocoder_functions_spec, module_from_spec, spec_from_file_location, geocoder_functions
 
 
 # Settings

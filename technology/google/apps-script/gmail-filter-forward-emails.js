@@ -4,7 +4,7 @@
 // https://script.google.com → New project →
 //
 // - Services
-//   Editor → Services → Add a service → Gmail API
+//   None (only built-in services)
 //
 // - Properties
 //   Run setScriptProperties() once to initialise all properties, then fill in real values.
@@ -18,6 +18,9 @@ function setScriptProperties() {
   Logger.log('Script properties set.');
 }
 */
+// - Deploy as web app
+//   Not needed
+//
 // - Schedule trigger (every 30 min):
 // - Triggers → Add Trigger →
 // -- Choose which function to run: forwardNewEmails
@@ -29,11 +32,10 @@ function setScriptProperties() {
 // ======
 // Config
 // ======
-// Read properties inside forwardNewEmails() so edits apply without waiting for a cold start.
+const config = PropertiesService.getScriptProperties().getProperties();
 
 function forwardNewEmails() {
   var props = PropertiesService.getScriptProperties();
-  var config = props.getProperties();
   var senders = JSON.parse(config.sendersEmailFrom || '[]');
   var startTime = Date.now();
   // On the first run, start from now (not from 1970)

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Python Packages
 # Last update: 2023-09-25
 

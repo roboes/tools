@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Documents Tools
 # Last update: 2026-09-05
 
@@ -42,12 +43,12 @@ fi
 # Convert multiple images to a single .pdf
 file_type="jpg"
 
-files=""
+files=()
 for file in ./*."${file_type}"; do
-    files="${files} ${file}"
+    files+=("${file}")
 done
 
-convert ${files} -quality 100 -density 150 -define pdf:author="" -define pdf:creator="" -define pdf:producer="" -define pdf:title="" images_combined.pdf
+convert "${files[@]}" -quality 100 -density 150 -define pdf:author="" -define pdf:creator="" -define pdf:producer="" -define pdf:title="" images_combined.pdf
 
 
 # View .pdf metadata
@@ -60,7 +61,9 @@ ocrmypdf -l por "file_A.pdf" "file_B.pdf"
 
 
 # Decrypt PDF password
-qpdf "input.pdf" --password="1234" --decrypt "output.pdf"
+read -rsp "PDF password: " pdf_password && echo
+printf '%s\n' "${pdf_password}" | qpdf "input.pdf" --password-file=- --decrypt "output.pdf"
+unset pdf_password
 
 
 # Extract PDF pages

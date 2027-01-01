@@ -38,9 +38,13 @@ function export_woocommerce_products_to_csv()
         $product = wc_get_product(get_the_ID());
 
         if ($product->is_type('variable')) {
-            $variations = $product->get_available_variations();
-            foreach ($variations as $variation) {
-                $variation_obj = wc_get_product($variation['variation_id']);
+            // get_children() also includes disabled/hidden variations (unlike get_available_variations())
+            $variations = $product->get_children();
+            foreach ($variations as $variation_id) {
+                $variation_obj = wc_get_product($variation_id);
+                if (!$variation_obj) {
+                    continue;
+                }
                 $variation_attributes = $variation_obj->get_attributes();
                 foreach ($variation_attributes as $attr_name => $attr_value) {
                     $attr_name = 'Attribute_' . wc_attribute_label($attr_name);
@@ -97,10 +101,12 @@ function export_woocommerce_products_to_csv()
             fputcsv($output, $row, ",", '"', "");
 
             // Get product variations
-            $variations = $product->get_available_variations();
-            foreach ($variations as $variation) {
-                $variation_id = $variation['variation_id'];
+            $variations = $product->get_children();
+            foreach ($variations as $variation_id) {
                 $variation_obj = wc_get_product($variation_id);
+                if (!$variation_obj) {
+                    continue;
+                }
                 $variation_sku = $variation_obj->get_sku();
                 $variation_price = $variation_obj->get_price();
                 $variation_stock = $variation_obj->get_stock_quantity();

@@ -177,7 +177,7 @@ for site in "$wordpress_sites_root_path"/*; do
       # Reset file permissions (644)
       find . -type f -exec chmod 644 {} \; 2>/dev/null
 
-      # Secure wp-config.php (600 - owner read/write only)
+      # Secure wp-config.php (600 - owner read/write only; requires PHP to run as the file owner, e.g. per-domain PHP-FPM user; otherwise use 640 with the PHP user's group)
       chmod 600 wp-config.php 2>/dev/null
 
       # Secure other sensitive files
@@ -198,7 +198,7 @@ for site in "$wordpress_sites_root_path"/*; do
       echo "WordPress configuration checks..."
 
       # Check for debug mode in production
-      if grep -q "define.*WP_DEBUG.*true" wp-config.php 2>/dev/null; then
+      if grep -qE "define\(\s*['\"]WP_DEBUG['\"]\s*,\s*true" wp-config.php 2>/dev/null; then
         echo "⚠️  WARNING: WP_DEBUG is enabled in production!"
       else
         echo "✓ WP_DEBUG is disabled"

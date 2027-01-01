@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Debian upgrade
 # Last update: 2025-08-18
 
@@ -6,8 +7,8 @@
 
 ## Create System Backup
 mkdir -p /backup
-tar -czf /backup/etc-backup-$(date +%Y%m%d).tar.gz /etc
-dpkg --get-selections > /backup/package-selections-$(date +%Y%m%d).txt
+tar -czf "/backup/etc-backup-$(date +%Y%m%d).tar.gz" /etc
+dpkg --get-selections > "/backup/package-selections-$(date +%Y%m%d).txt"
 
 ## Update current system
 apt update
@@ -31,7 +32,7 @@ cp -r /etc/apt/sources.list.d /etc/apt/sources.list.d.bookworm-backup
 
 ## Update main sources list and additional repositories
 sed -i 's/bookworm/trixie/g' /etc/apt/sources.list
-find /etc/apt/sources.list.d -name "*.list" -exec sed -i 's/bookworm/trixie/g' {} \;
+find /etc/apt/sources.list.d \( -name "*.list" -o -name "*.sources" \) -exec sed -i 's/bookworm/trixie/g' {} \;
 
 ## Refresh package database
 apt update

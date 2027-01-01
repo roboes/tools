@@ -100,13 +100,63 @@ if (function_exists('WC') && !is_admin()) {
         $parent_id = (int) $product->get_parent_id();
         $rule = get_matching_rule($product_id, $parent_id, $product_quantity_rules);
 
-        if ($rule && $quantity > (int) $rule['max_quantity']) {
-            wc_add_notice(get_error_message((int) $rule['max_quantity'], $browsing_language, $product->get_name()), 'error');
-            return false;
+        if ($rule) {
+            // Aggregate like on "Add to Cart": new quantity + other cart lines of the same product/parent
+            $product_or_parent_id = $parent_id ?: $product_id;
+            $product_cart_quantity = $quantity;
+
+            foreach (WC()->cart->get_cart() as $key => $cart_item) {
+                $_product = $cart_item['data'];
+                $cart_item_id = (int) ($_product->get_parent_id() ?: $_product->get_id());
+
+                if ($key !== $cart_item_key && $cart_item_id === $product_or_parent_id) {
+                    $product_cart_quantity += (int) $cart_item['quantity'];
+                }
+            }
+
+            if ($product_cart_quantity > (int) $rule['max_quantity']) {
+                wc_add_notice(get_error_message((int) $rule['max_quantity'], $browsing_language, $product->get_name()), 'error');
+                return false;
+            }
         }
 
         return $passed;
     }, priority: 10, accepted_args: 4);
+
+    // Validate cart contents (also covers Cart block/Store API quantity updates)
+    add_action(hook_name: 'woocommerce_check_cart_items', callback: function () use ($product_quantity_rules, $browsing_language): void {
+        if (!WC()->cart) {
+            return;
+        }
+
+        $cart_quantities = [];
+
+        foreach (WC()->cart->get_cart() as $cart_item) {
+            $_product = $cart_item['data'];
+            $cart_item_id = (int) ($_product->get_parent_id() ?: $_product->get_id());
+            $cart_quantities[$cart_item_id] = ($cart_quantities[$cart_item_id] ?? 0) + (int) $cart_item['quantity'];
+        }
+
+        $notified_ids = [];
+
+        foreach (WC()->cart->get_cart() as $cart_item) {
+            $_product = $cart_item['data'];
+            $product_id = (int) $_product->get_id();
+            $parent_id = (int) $_product->get_parent_id();
+            $cart_item_id = $parent_id ?: $product_id;
+
+            if (isset($notified_ids[$cart_item_id])) {
+                continue;
+            }
+
+            $rule = get_matching_rule($product_id, $parent_id, $product_quantity_rules);
+
+            if ($rule && $cart_quantities[$cart_item_id] > (int) $rule['max_quantity']) {
+                $notified_ids[$cart_item_id] = true;
+                wc_add_notice(get_error_message((int) $rule['max_quantity'], $browsing_language, $_product->get_name()), 'error');
+            }
+        }
+    }, priority: 10, accepted_args: 0);
 
     // Set max quantity input
     add_filter(hook_name: 'woocommerce_quantity_input_args', callback: function (array $args, WC_Product $product) use ($product_quantity_rules): array {
@@ -114,7 +164,6 @@ if (function_exists('WC') && !is_admin()) {
         $parent_id = (int) $product->get_parent_id();
         $rule = get_matching_rule($product_id, $parent_id, $product_quantity_rules);
 
-        $args['min_value'] = 1;
         if ($rule) {
             $args['max_value'] = (int) $rule['max_quantity'];
         }

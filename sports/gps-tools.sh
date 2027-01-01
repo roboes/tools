@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## GPS Tools
 # Last update: 2025-07-08
 
@@ -21,7 +22,7 @@ fi
 # For all .gpx files, add faketime with 2 seconds increment between each trackpoint and export it to .tcx
 for file in ./*.gpx; do
     gpsbabel -t -i gpx -f "${file}" -x track,faketime=f20220605200000+2 -o gtrnctr,course=0  -F "${file%.*}.tcx"
-    echo ${file%.*}
+    echo "${file%.*}"
 done
 
 
@@ -31,14 +32,14 @@ done
 
 file_type="tcx"
 
-files=""
+files=()
 for file in ./*."${file_type}"; do
-    files="${files} -f ${file}"
+    files+=(-f "${file}")
 done
 
 if [ "${file_type}" == "tcx" ]; then format="gtrnctr"; elif [ "${file_type}" == "fit" ]; then format="garmin_fit"; elif [ "${file_type}" == "gpx" ]; then format="gpx"; fi
 
-gpsbabel -t -r -w -i ${format} ${files} -o gtrnctr,course=0 -F activities_combined.tcx
+gpsbabel -t -r -w -i "${format}" "${files[@]}" -o gtrnctr,course=0 -F activities_combined.tcx
 
 
 # Merge two .fit files (including heart rate data) into a single .gpx file for Strava upload (order matters)

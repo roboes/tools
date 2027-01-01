@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## Photo Tools
 # Last update: 2026-10-18
 
@@ -136,12 +137,13 @@ exiftool \
 
 
 # Photo metadata tool - ModifyDate to DateTimeOriginal if Model = 'Redmi Note 8 Pro'
+# Optional arguments (comments cannot be placed inside a multi-line command):
+#   -if '$Model eq "Redmi Note 8 Pro"'
+#   '-SubSecTimeOriginal<SubSecModifyDate'
 exiftool \
-    # -if '$Model eq "Redmi Note 8 Pro"'
     -if 'not defined $DateTimeOriginal' \
     -overwrite_original \
     '-DateTimeOriginal<FileCreateDate' \
-    # '-SubSecTimeOriginal<SubSecModifyDate'
     .
 
 
@@ -261,10 +263,10 @@ sudo install "/tmp/czkawka-gui" "/usr/local/bin/czkawka-gui"
 
 ## Use
 
-Similar Images
-- Resize algorithm → Lanczos3
-- Hash size: 16
-- Hash type: Mean
+# Similar Images
+# - Resize algorithm → Lanczos3
+# - Hash size: 16
+# - Hash type: Mean
 
 
 

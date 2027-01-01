@@ -21,7 +21,7 @@ function shipping_class_hide_delivery_methods($rates, $package)
 
     if ($has_pickup_only_item) {
         foreach ($rates as $rate_id => $rate) {
-            if (strpos($rate_id, 'local_pickup') !== 0) {
+            if (strpos($rate_id, 'local_pickup') !== 0 && strpos($rate_id, 'pickup_location') !== 0) {
                 unset($rates[ $rate_id ]);
             }
         }

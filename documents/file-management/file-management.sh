@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ## File Management
 # Last update: 2026-09-16
 

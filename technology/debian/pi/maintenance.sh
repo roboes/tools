@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Weekly Home Assistant update + system cleanup
 #
 # Install:

@@ -113,6 +113,7 @@ if (function_exists('WC') && !is_admin()) {
             $incomplete_order_statuses = array_values(array_diff($all_order_statuses, ['wc-completed']));
 
             // Block deletion when any order is not completed.
+            // By design, this includes final statuses such as cancelled, failed and refunded: these customers cannot delete their account themselves and must contact the shop (an admin can delete the account manually).
             $incomplete_orders = wc_get_orders([
                 'customer_id' => $user_id,
                 'status' => $incomplete_order_statuses,

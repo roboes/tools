@@ -15,6 +15,8 @@ if (function_exists('WC')) {
         $parent_id = $variation->get_parent_id();
         if ($parent_id) {
             delete_transient('wc_var_stock_' . $parent_id);
+            // Bump the per-parent version so all cached keys (incl. exception-ids suffixes) are invalidated
+            set_transient(transient: 'wc_var_stock_ver_' . $parent_id, value: (string) microtime(true), expiration: 0);
         }
     }, priority: 10, accepted_args: 1);
 
@@ -30,7 +32,8 @@ if (function_exists('WC')) {
             }
 
             $product_variation_ids_exception_key = !empty($product_variation_ids_exception) ? '_' . implode('-', $product_variation_ids_exception) : '';
-            $transient_key = 'wc_var_stock_' . $product_variable_id . $product_variation_ids_exception_key;
+            $cache_version = (string) get_transient('wc_var_stock_ver_' . $product_variable_id);
+            $transient_key = 'wc_var_stock_' . $product_variable_id . $product_variation_ids_exception_key . ($cache_version !== '' ? '_v' . $cache_version : '');
             $cached_quantity = get_transient($transient_key);
 
             if ($cached_quantity !== false) {

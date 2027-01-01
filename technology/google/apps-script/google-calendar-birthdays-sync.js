@@ -2,7 +2,25 @@
 // Last update: 2026-11-17
 
 // https://script.google.com → New project →
-// - Editor → Services → Add a service → Peopleapi
+//
+// - Services
+//   Editor → Services → Add a service → People API (identifier: People)
+//
+// - Properties
+//   Run setScriptProperties() once to initialise all properties, then fill in real values.
+/*
+function setScriptProperties() {
+  PropertiesService.getScriptProperties().setProperties({
+    calendar_name: 'Birthdays',
+  });
+  Logger.log('Script properties set.');
+}
+*/
+//
+// - Deploy as web app
+//   Not needed
+//
+// - Schedule trigger (daily):
 // - Triggers → Add Trigger →
 // -- Choose which function to run: syncBirthdays
 // -- Choose which deployment should run: Head
@@ -10,9 +28,13 @@
 // -- Select type of time based trigger: Day timer
 // -- Select time of day: Midnight to 1 am
 
+// ======
+// Config
+// ======
+const config = PropertiesService.getScriptProperties().getProperties();
+
 // Settings
 const options = {
-  calendar_name: 'Birthdays',
   max_contacts_per_page: 250,
   pause_ms: 250,
 };
@@ -62,7 +84,7 @@ function fetchWantedBirthdays(todayStart, tz) {
 }
 
 function syncBirthdays() {
-  const calendar = getOrCreateCalendar(options.calendar_name);
+  const calendar = getOrCreateCalendar(config.calendar_name || 'Birthdays');
   const tz = Session.getScriptTimeZone();
 
   const todayStart = new Date();
